@@ -1,5 +1,10 @@
 import * as XLSX from 'xlsx'
 
+// ── Configuration ─────────────────────────────────────────────────────────────
+
+const FLASK_URL    = 'http://localhost:5000/analyze'
+
+// Groq — fallback si Flask indisponible
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const API_KEYS     = [
   import.meta.env.VITE_GROQ_API_KEY_STEP3,
@@ -7,111 +12,72 @@ const API_KEYS     = [
 ]
 const MODEL        = 'qwen/qwen3.8-27b'
 
-// Rotation des clés — alterne à chaque appel
+// Rotation des clés Groq
 let keyIndex = 0
-
-// Un compteur de délai indépendant par clé
 const lastCallTimes = API_KEYS.map(() => 0)
-const DELAY = 4000 // 4 secondes par clé
+const DELAY = 4000
 
 const sleep = ms => new Promise(res => setTimeout(res, ms))
 
 async function getNextKeyWithDelay() {
   const idx = keyIndex % API_KEYS.length
   keyIndex++
-
   const now     = Date.now()
   const elapsed = now - lastCallTimes[idx]
-  if (elapsed < DELAY) {
-    await sleep(DELAY - elapsed)
-  }
+  if (elapsed < DELAY) await sleep(DELAY - elapsed)
   lastCallTimes[idx] = Date.now()
   return API_KEYS[idx]
 }
 
-// ── Schémas d'entités par type de document ────────────────────────────────────
+// ── Vérification Flask disponible ─────────────────────────────────────────────
 
-const ENTITY_SCHEMAS = {
-  'Relevé de temps': {
-    salarie_nom:      'nom de famille du salarié ou null',
-    salarie_prenom:   'prénom du salarié ou null',
-    employeur:        'nom de l\'entreprise employeur ou null',
-    projet:           'nom du projet R&D ou null',
-    periode_debut:    'format YYYY-MM ou null',
-    periode_fin:      'format YYYY-MM ou null',
-    heures_totales:   'nombre total d\'heures déclarées (nombre) ou null',
-    taux_journalier:  'taux journalier si mentionné (nombre) ou null',
-  },
-  'Fiche personnel': {
-    nom:              'nom de famille ou null',
-    prenom:           'prénom ou null',
-    fonction:         'intitulé du poste ou null',
-    employeur:        'nom de l\'entreprise ou null',
-    date_entree:      'date d\'entrée format YYYY-MM-DD ou null',
-    qualification:    'niveau de qualification ou diplôme ou null',
-    affectation:      'projet ou département d\'affectation ou null',
-  },
-  'Bulletin de paie': {
-    nom:              'nom de famille du salarié ou null',
-    prenom:           'prénom du salarié ou null',
-    employeur:        'nom de l\'entreprise ou null',
-    periode:          'format YYYY-MM ou null',
-    salaire_brut:     'montant brut en euros (nombre) ou null',
-    salaire_net:      'montant net en euros (nombre) ou null',
-    cout_employeur:   'coût total employeur en euros (nombre) ou null',
-  },
-  'Contrat': {
-    prestataire:      'nom de la société prestataire ou null',
-    client:           'nom de la société cliente ou null',
-    objet:            'objet ou nature de la prestation ou null',
-    date_debut:       'format YYYY-MM-DD ou null',
-    date_fin:         'format YYYY-MM-DD ou null',
-    montant_max:      'plafond ou montant maximum en euros (nombre) ou null',
-    numero_contrat:   'numéro ou référence du contrat ou null',
-  },
-  'Facture': {
-    emetteur:         'nom de la société émettrice ou null',
-    destinataire:     'nom de la société destinataire ou null',
-    date:             'format YYYY-MM-DD ou null',
-    montant_ht:       'montant hors taxes en euros (nombre) ou null',
-    montant_ttc:      'montant TTC en euros (nombre) ou null',
-    prestation:       'description de la prestation ou null',
-    numero_facture:   'numéro de facture ou null',
-    contrat_ref:      'référence au contrat associé ou null',
-  },
-  'Fiche projet': {
-    nom_projet:       'nom du projet R&D ou null',
-    responsable:      'nom du responsable projet ou null',
-    entreprise:       'nom de l\'entreprise ou null',
-    periode_debut:    'format YYYY-MM ou null',
-    periode_fin:      'format YYYY-MM ou null',
-    description:      'résumé court des travaux R&D (1 phrase) ou null',
-    budget_total:     'budget total en euros (nombre) ou null',
-    subvention:       'montant subvention en euros (nombre) ou null',
-  },
-  'Rapport technique': {
-    titre:            'titre du rapport ou null',
-    auteur:           'nom de l\'auteur ou null',
-    entreprise:       'nom de l\'entreprise ou null',
-    projet:           'nom du projet R&D associé ou null',
-    periode_debut:    'format YYYY-MM ou null',
-    periode_fin:      'format YYYY-MM ou null',
-    date_rapport:     'format YYYY-MM-DD ou null',
-  },
-  'Tableau financier': {
-    entreprise:       'nom de l\'entreprise ou null',
-    projet:           'nom du projet ou null',
-    annee:            'année concernée (nombre) ou null',
-    total_depenses:   'total des dépenses R&D en euros (nombre) ou null',
-    assiette_cir:     'assiette CIR en euros (nombre) ou null',
-    cir_estime:       'montant CIR estimé en euros (nombre) ou null',
-  },
+let flaskAvailable = null // null = pas encore testé
+
+async function checkFlask() {
+  if (flaskAvailable !== null) return flaskAvailable
+  try {
+    const res = await fetch('http://localhost:5000/health', {
+      signal: AbortSignal.timeout(2000),
+    })
+    flaskAvailable = res.ok
+  } catch {
+    flaskAvailable = false
+  }
+  console.log(flaskAvailable
+    ? '✅ Flask local détecté — analyse sans API Groq'
+    : '⚠️  Flask non disponible — fallback sur Groq'
+  )
+  return flaskAvailable
 }
 
-// ── Prompt principal ──────────────────────────────────────────────────────────
+// ── Analyse via Flask (modèle local) ──────────────────────────────────────────
 
-// Prompt court : on fait deux appels séparés (type d'abord, entités ensuite)
-// pour éviter de dépasser les tokens disponibles
+async function analyzeWithFlask(fileObject) {
+  const formData = new FormData()
+  formData.append('file', fileObject)
+
+  const response = await fetch(FLASK_URL, {
+    method: 'POST',
+    body: formData,
+    signal: AbortSignal.timeout(10000),
+  })
+
+  if (!response.ok) throw new Error('Flask error ' + response.status)
+
+  const result = await response.json()
+  return {
+    type:           result.type,
+    entites:        result.entites        || {},
+    fields:         result.fields_summary || '—',
+    fields_summary: result.fields_summary || '—',
+    score:          result.score          || 50,
+    anomalie:       result.anomalie       || null,
+    manualReview:   result.manualReview   || false,
+    source:         'flask',
+  }
+}
+
+// ── Schémas Groq (fallback) ───────────────────────────────────────────────────
 
 const SYSTEM_PROMPT = `Tu es un expert CIR français. Réponds UNIQUEMENT en JSON valide strict, sans markdown, sans commentaire.`
 
@@ -129,11 +95,8 @@ Réponds avec ce JSON (adapte "entites" au type trouvé):
 {"type":"...","entites":{"champ1":"valeur1","champ2":"valeur2"},"fields_summary":"résumé en une phrase","score":85,"anomalie":null}`
 }
 
-// ── Nettoyage JSON ────────────────────────────────────────────────────────────
-
 function cleanJSON(raw) {
   raw = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
-  raw = raw.replace(/^{%\s*/, '').replace(/\s*%}$/, '')
   raw = raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim()
   const start = raw.indexOf('{')
   const end   = raw.lastIndexOf('}')
@@ -141,7 +104,7 @@ function cleanJSON(raw) {
   return raw
 }
 
-// ── Extraction du texte selon le type de fichier ──────────────────────────────
+// ── Extraction texte locale (pour fallback Groq) ──────────────────────────────
 
 export async function extractText(file) {
   const ext = file.name.split('.').pop().toLowerCase()
@@ -174,9 +137,9 @@ async function extractFromPDF(file) {
 
 async function extractFromWord(file) {
   try {
-    const mammoth    = await import('mammoth')
+    const mammoth     = await import('mammoth')
     const arrayBuffer = await file.arrayBuffer()
-    const result     = await mammoth.extractRawText({ arrayBuffer })
+    const result      = await mammoth.extractRawText({ arrayBuffer })
     return result.value.trim().slice(0, 3000)
   } catch { return null }
 }
@@ -198,22 +161,9 @@ function extractFromExcel(file) {
   })
 }
 
-// ── Analyse principale ────────────────────────────────────────────────────────
+// ── Analyse via Groq (fallback) ───────────────────────────────────────────────
 
-export async function analyzeDocument(text, fileName) {
-  // Image ou fichier illisible
-  if (!text) {
-    return {
-      type:          'Image / Scan',
-      fields:        'Analyse manuelle requise',
-      fields_summary:'Analyse manuelle requise',
-      entites:       {},
-      score:         50,
-      anomalie:      null,
-      manualReview:  true,
-    }
-  }
-
+async function analyzeWithGroq(text, fileName) {
   try {
     const apiKey = await getNextKeyWithDelay()
 
@@ -243,7 +193,6 @@ export async function analyzeDocument(text, fileName) {
     const type    = result.type    || 'Type inconnu'
     const entites = result.entites || {}
 
-    // Construit le résumé des champs à partir des entités si fields_summary absent
     const summary = result.fields_summary
       || Object.entries(entites)
            .filter(([, v]) => v !== null && v !== undefined)
@@ -255,50 +204,86 @@ export async function analyzeDocument(text, fileName) {
     return {
       type,
       entites,
-      fields:        summary,
+      fields:         summary,
       fields_summary: summary,
-      score:         typeof result.score === 'number' ? result.score : 50,
-      anomalie:      result.anomalie || null,
+      score:          typeof result.score === 'number' ? result.score : 50,
+      anomalie:       result.anomalie || null,
+      source:         'groq',
     }
-
   } catch {
     return {
-      type:          'Type inconnu',
-      entites:       {},
-      fields:        'Extraction échouée',
-      fields_summary:'Extraction échouée',
-      score:         50,
-      anomalie:      'Le document n\'a pas pu être analysé automatiquement.',
+      type:           'Type inconnu',
+      entites:        {},
+      fields:         'Extraction échouée',
+      fields_summary: 'Extraction échouée',
+      score:          50,
+      anomalie:       "Le document n'a pas pu être analysé automatiquement.",
     }
   }
 }
 
-// ── Helpers pour l'étape 5 (vérification des règles) ─────────────────────────
+// ── Fonction principale ───────────────────────────────────────────────────────
 
-/**
- * Retourne tous les documents d'un type donné depuis la liste
- */
+export async function analyzeDocument(text, fileName, fileObject) {
+
+  // Image ou fichier illisible
+  if (!text && !fileObject) {
+    return {
+      type:           'Image / Scan',
+      fields:         'Analyse manuelle requise',
+      fields_summary: 'Analyse manuelle requise',
+      entites:        {},
+      score:          50,
+      anomalie:       null,
+      manualReview:   true,
+    }
+  }
+
+  // ── Essayer Flask en premier ──
+  const flask = await checkFlask()
+
+  if (flask && fileObject) {
+    try {
+      const result = await analyzeWithFlask(fileObject)
+      console.log(`[Flask] ${fileName} → ${result.type} (${result.score}%)`)
+      return result
+    } catch (err) {
+      console.warn('[Flask] Erreur, bascule sur Groq :', err.message)
+      flaskAvailable = false // désactiver Flask pour les prochains fichiers
+    }
+  }
+
+  // ── Fallback Groq ──
+  if (!text) {
+    return {
+      type:           'Image / Scan',
+      fields:         'Analyse manuelle requise',
+      fields_summary: 'Analyse manuelle requise',
+      entites:        {},
+      score:          50,
+      anomalie:       null,
+      manualReview:   true,
+    }
+  }
+
+  console.log(`[Groq] ${fileName} → analyse via API`)
+  return analyzeWithGroq(text, fileName)
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
 export function getDocsByType(documents, type) {
   return documents.filter(d => d.type === type)
 }
 
-/**
- * Extrait une entité précise depuis un document
- */
 export function getEntite(doc, key) {
   return doc?.entites?.[key] ?? null
 }
 
-/**
- * Résumé lisible des entités d'un document pour l'affichage consultant
- */
 export function formatEntites(entites) {
   if (!entites || Object.keys(entites).length === 0) return '—'
   return Object.entries(entites)
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => {
-      const label = k.replace(/_/g, ' ')
-      return `${label}: ${v}`
-    })
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
     .join(' · ')
 }

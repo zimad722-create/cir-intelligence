@@ -1,0 +1,6 @@
+# Dossier ML local — modele + data non pushés sur GitHub
+ml/
+
+# OS
+.DS_Store
+Thumbs.db

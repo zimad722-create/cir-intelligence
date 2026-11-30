@@ -254,8 +254,8 @@ export default function ClientSpace() {
       // 2. Extraction du texte
       const text = f._file ? await extractText(f._file) : null
 
-      // 3. Analyse par Groq
-      const result = await analyzeDocument(text, f.name)
+      // 3. Analyse via Flask (local) ou Groq (fallback)
+      const result = await analyzeDocument(text, f.name, f._file)
 
       // 4. Mise à jour du fichier avec les résultats
       current = current.map((x, idx) =>
