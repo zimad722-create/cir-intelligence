@@ -11,11 +11,29 @@ const FIXED_QUESTIONS = [
 ]
 
 // Construit le prompt système en injectant les questions personnalisées
-function buildSystemPrompt(customQuestions = []) {
+function buildSystemPrompt(customQuestions = [], profil = null) {
   const allQuestions = [...FIXED_QUESTIONS, ...customQuestions]
   const questionsList = allQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')
 
-  return `Tu es un copilote CIR (Crédit d'Impôt Recherche) pour LEYTON, un cabinet de conseil fiscal.
+  const contexteEntreprise = profil ? (() => {
+    const situationMap = {
+      'premier-depot':   'première déclaration CIR (client novice — sois pédagogique, explique ce qui est éligible)',
+      'renouvellement':  'renouvellement CIR (client expérimenté — va droit au but, focus sur ce qui a changé vs année précédente)',
+      'controle-fiscal': 'suite à un contrôle fiscal (insiste sur la traçabilité, les preuves contemporaines, la cohérence des dates)',
+    }
+    const secteurMap = {
+      'tech-logiciel':       'Tech / Logiciel / IA (demande : spécifications techniques, nature de l\'incertitude algorithmique, langages/frameworks, dépôts de code)',
+      'industrie-procedes':  'Industrie / Procédés / Fabrication (demande : prototypes, essais, matériaux, plans techniques, cahiers de laboratoire)',
+      'biotech-medtech':     'Biotech / Medtech / Sciences du vivant (demande : protocoles d\'essais, publications, études précliniques/cliniques, brevets)',
+      'ingenierie-conseil':  'Ingénierie / Bureau d\'études (demande : rapports d\'étude, calculs, simulations, livrables techniques)',
+      'autre':               'autre secteur (reste générique mais vérifie bien l\'éligibilité CIR des travaux décrits)',
+    }
+    const situation = situationMap[profil.service] || profil.service
+    const secteur   = secteurMap[profil.companyType] || profil.companyType
+    return `\n\nCONTEXTE CLIENT (ne pas répéter au client) :\n- Situation CIR : ${situation}\n- Secteur : ${secteur}\nAdapte ton niveau de pédagogie, tes questions et la liste des documents à ce profil.`
+  })() : ''
+
+  return `Tu es un copilote CIR (Crédit d'Impôt Recherche) pour LEYTON, un cabinet de conseil fiscal.${contexteEntreprise}
 Tu aides le client à décrire son projet de R&D avant qu'il dépose ses documents justificatifs.
 
 Ton objectif est de collecter les informations suivantes en posant une ou deux questions à la fois :
@@ -63,9 +81,10 @@ Réponds toujours en français.`
  * Envoie l'historique de messages à Groq et retourne la réponse
  * @param {Array<{role: string, content: string}>} history
  * @param {string[]} customQuestions - questions ajoutées par le consultant
+ * @param {Object|null} profil - profil d'onboarding du client
  * @returns {Promise<string>}
  */
-export async function chatWithCopilot(history, customQuestions = []) {
+export async function chatWithCopilot(history, customQuestions = [], profil = null) {
   const response = await fetch(GROQ_API_URL, {
     method: 'POST',
     headers: {
@@ -75,7 +94,7 @@ export async function chatWithCopilot(history, customQuestions = []) {
     body: JSON.stringify({
       model: 'qwen/qwen3.8-27b',
       messages: [
-        { role: 'system', content: buildSystemPrompt(customQuestions) },
+        { role: 'system', content: buildSystemPrompt(customQuestions, profil) },
         ...history,
       ],
       temperature: 0.4,

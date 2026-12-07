@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, FileText, AlertTriangle, CheckCircle,
   ShieldCheck, Plus, Trash2, Download, ChevronDown, ChevronUp,
-  FolderPlus, Send, Bell, Users, X, Info,
+  FolderPlus, Send, Bell, Users, X, Info, Mail, Loader2,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import {
@@ -25,6 +25,9 @@ import TwinMap from '../components/TwinMap'
 import { buildReportData } from '../services/reportGenerator'
 import { buildTwin, checkRules } from '../services/twinBuilder'
 import { FIXED_QUESTIONS } from '../services/groq'
+import { envoyerRapportEmail, isEmailJSConfigured } from '../services/emailService'
+import { useI18n } from '../i18n/I18nContext'
+import LangSwitch from '../components/LangSwitch'
 
 // -- Demo data -----------------------------------------------------------------
 
@@ -116,80 +119,86 @@ export default function ConsultantSpace() {
 // -- Liste view ----------------------------------------------------------------
 
 function ListView({ navigate, clients, totalClients, withFiche, totalAlerts, onOpen }) {
-  const STEP_LABELS = ['Copilote', 'Dépôt', 'Suivi']
+  const { t } = useI18n()
+  const STEP_LABELS = [t('consult.stepCopilot'), t('consult.stepDeposit'), t('consult.stepTracking')]
   const STEP_COLORS = [
-    'bg-[#00b4d8]/15 text-[#00b4d8]',
-    'bg-yellow-500/15 text-yellow-400',
-    'bg-green-500/15 text-green-400',
+    'bg-[#FFF3ED] text-[#F25C19]',
+    'bg-[#fffbeb] text-[#b45309]',
+    'bg-[#f0fdf4] text-[#15803d]',
   ]
 
   return (
-    <div className="min-h-screen bg-[#0d1b2a] flex flex-col">
+    <div className="min-h-screen bg-[#F6F3EE] flex flex-col">
       {/* Header */}
-      <header className="flex items-center gap-4 px-8 py-5 border-b border-white/10">
-        <button onClick={() => navigate('/')} className="text-white/40 hover:text-white transition-colors">
+      <header className="flex items-center gap-4 px-8 py-5 bg-white border-b border-[#E5E0D8] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <button onClick={() => navigate('/')} className="text-[#6B7280] hover:text-[#111827] transition-colors">
           <ArrowLeft size={20} />
         </button>
         <div className="flex-1">
-          <h1 className="text-white font-bold text-lg">Espace Consultant</h1>
-          <p className="text-white/40 text-sm">CIR Intelligence · LEYTON</p>
+          <h1 className="text-[#111827] font-bold text-lg flex items-center gap-2">
+            <span className="text-[#F25C19] font-black text-xl tracking-widest">LEYTON</span>
+            <span className="text-[#E5E0D8]">|</span>
+            <span className="text-[#111827] font-semibold">CIR Intelligence</span>
+          </h1>
+          <p className="text-[#6B7280] text-sm">{t('consult.area')}</p>
         </div>
-        <Users size={20} className="text-white/30" />
+        <LangSwitch />
+        <Users size={20} className="text-[#6B7280]" />
       </header>
 
       <main className="flex-1 px-8 py-8 max-w-6xl mx-auto w-full space-y-6">
 
         {/* KPIs */}
         <div className="grid grid-cols-1 gap-4 max-w-xs">
-          <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-center">
-            <p className="text-3xl font-bold text-white">{totalClients}</p>
-            <p className="text-white/40 text-sm mt-1">Clients inscrits</p>
+          <div className="bg-white border border-[#E5E0D8] rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] px-5 py-4 text-center">
+            <p className="text-3xl font-bold text-[#111827]">{totalClients}</p>
+            <p className="text-[#6B7280] text-sm mt-1">{t('consult.clients')}</p>
           </div>
         </div>
 
         {/* Table */}
-        <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-            <span className="text-white font-semibold">Clients</span>
-            <span className="text-white/40 text-sm">{totalClients} client(s)</span>
+        <div className="bg-white border border-[#E5E0D8] rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.04)] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
+            <span className="text-[#111827] font-semibold">{t('consult.clientsTab')}</span>
+            <span className="text-[#6B7280] text-sm">{totalClients} {t('consult.clientsTab').toLowerCase()}(s)</span>
           </div>
 
           {clients.length === 0 ? (
-            <div className="px-6 py-12 text-center text-white/30 text-sm">
-              Aucun client inscrit pour le moment.
+            <div className="px-6 py-12 text-center text-[#6B7280] text-sm">
+              {t('consult.noClients')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-white/5">
-                    {['Nom complet', 'Email', 'Inscrit le', 'Étape', 'Docs', ''].map(h => (
-                      <th key={h} className="text-left px-5 py-3 text-white/30 font-medium text-xs uppercase tracking-wider">{h}</th>
+                  <tr className="border-b border-[#E5E0D8] bg-[#F6F3EE]">
+                    {[t('consult.colName'), t('consult.colEmail'), t('consult.colDate'), t('consult.colStep'), t('consult.colDocs'), ''].map(h => (
+                      <th key={h} className="text-left px-5 py-3 text-[#6B7280] font-medium text-xs uppercase tracking-wider">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-[#E5E0D8]">
                   {clients.map(c => {
                     const fiche = getFicheContexte(c.id)
                     const docs  = getDocuments(c.id)
                     const step  = c.step ?? 0
                     return (
-                      <tr key={c.id} className="hover:bg-white/[0.03] transition-colors">
-                        <td className="px-5 py-3 text-white font-medium">{c.prenom} {c.nom}</td>
-                        <td className="px-5 py-3 text-white/50">{c.email}</td>
-                        <td className="px-5 py-3 text-white/40 text-xs">{c.createdAt}</td>
+                      <tr key={c.id} className="hover:bg-[#F6F3EE]/50 transition-colors">
+                        <td className="px-5 py-3 text-[#111827] font-medium">{c.prenom} {c.nom}</td>
+                        <td className="px-5 py-3 text-[#6B7280]">{c.email}</td>
+                        <td className="px-5 py-3 text-[#6B7280] text-xs">{c.createdAt}</td>
                         <td className="px-5 py-3">
                           <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${STEP_COLORS[step]}`}>
                             {STEP_LABELS[step]}
                           </span>
                         </td>
-                        <td className="px-5 py-3 text-white/60">{docs.length}</td>
+                        <td className="px-5 py-3 text-[#6B7280]">{docs.length}</td>
                         <td className="px-5 py-3">
                           <button
                             onClick={() => onOpen(c)}
-                            className="flex items-center gap-1 px-3 py-1.5 bg-[#00b4d8]/10 hover:bg-[#00b4d8]/20 text-[#00b4d8] rounded-lg text-xs font-medium transition-colors"
+                            className="flex items-center gap-1 px-3 py-1.5 bg-[#FFF3ED] hover:bg-[#FFE8D6] text-[#F25C19] rounded-lg text-xs font-medium transition-colors"
                           >
-                            Ouvrir →
+                            {t('consult.open')}
                           </button>
                         </td>
                       </tr>
@@ -208,114 +217,113 @@ function ListView({ navigate, clients, totalClients, withFiche, totalAlerts, onO
 // -- Générateur du rapport narratif de cohérence (zéro API) ------------------
 
 function genererRapportNarratif(documents, alertes, rules, fiche) {
-  const docsAnalyses   = documents.filter(d => d.status === 'analysé' && !d.manualReview && d.fields !== 'Extraction échouée')
-  const docsEchoues    = documents.filter(d => d.manualReview || d.fields === 'Extraction échouée')
-  const docsInconnus   = docsAnalyses.filter(d => d.type === 'Type inconnu')
-  const docsValides    = docsAnalyses.filter(d => d.type !== 'Type inconnu' && (d.score ?? 0) >= 70)
+  const docsAnalyses    = documents.filter(d => d.status === 'analysé' && !d.manualReview && d.fields !== 'Extraction échouée')
+  const docsEchoues     = documents.filter(d => d.manualReview || d.fields === 'Extraction échouée')
+  const docsInconnus    = docsAnalyses.filter(d => d.type === 'Type inconnu')
+  const docsValides     = docsAnalyses.filter(d => d.type !== 'Type inconnu' && (d.score ?? 0) >= 70)
   const alertesOuvertes = alertes.filter(a => a.status === 'open')
+  const alertesHigh     = alertesOuvertes.filter(a => a.severity === 'high')
+  const alertesMedium   = alertesOuvertes.filter(a => a.severity === 'medium')
 
   const projetNom = fiche?.Projet || fiche?.projet ||
     documents.find(d => d.type === 'Fiche projet')?.entites?.nom_projet || 'le projet'
 
-  // -- Intro --
   const lignes = []
+
+  // -- Intro --
   lignes.push({
     type: 'intro',
     text: `Vérification effectuée sur ${docsAnalyses.length} document(s) exploitable(s) sur ${documents.length} déposé(s)` +
       (docsEchoues.length > 0 ? ` (${docsEchoues.length} non lisible(s) exclus de l'analyse)` : '') +
-      `. Projet concerné : ${projetNom}.`,
+      `. Projet concerné : ${projetNom}.` +
+      (!fiche ? ' ⚠ Aucune fiche de contexte copilote — vérification limitée.' : ''),
   })
 
-  // -- Règle par règle --
+  // -- Alertes copilote (Bloc A) directement dans le rapport --
+  const REGLES_COPILOTE = [
+    'Fiche de contexte absente', 'Fiche de contexte incomplète',
+    'Pertinence CIR — projet', 'Pertinence CIR — description insuffisante',
+    'Cohérence projet — copilote vs fiche projet',
+    'Nom de projet introuvable dans les documents',
+    'Personnel — membre non justifié', 'Intervenant non trouvé dans les documents',
+    'Prestataire déclaré — justificatif absent',
+    'Cohérence des dates — période introuvable',
+    'Incohérence de période — copilote vs documents',
+  ]
+  const alertesCopilote = alertesOuvertes.filter(a => REGLES_COPILOTE.some(r => a.regle?.includes(r) || r.includes(a.regle || '')))
+  alertesCopilote.forEach(a => {
+    lignes.push({ type: a.severity === 'high' ? 'critique' : 'warn', regle: a.regle, text: a.description, sources: a.sources })
+  })
+
+  // -- Règles documents --
   const REGLES_METIER = [
-    'Temps et personnel',
-    'Contrat et facture',
-    'Cohérence des dates',
-    'Temps contemporain',
-    'Détection de relevés trop propres',
-    'Salarié non déclaré',
-    'Prestataire non déclaré',
-    'Salaire et budget',
+    'Temps et personnel', 'Salarié non déclaré', 'Contrat et facture',
+    'Cohérence des dates', 'Temps contemporain', 'Détection de relevés trop propres',
+    'Salaire et budget', 'Prestataire non déclaré', 'Pièce manquante',
   ]
 
   rules.filter(r => r.active).forEach(r => {
     const alertesRegle = alertesOuvertes.filter(a =>
-      a.regle?.toLowerCase().includes(r.label.toLowerCase()) ||
-      r.label.toLowerCase().includes(a.regle?.toLowerCase())
+      (a.regle || '').toLowerCase().includes(r.label.toLowerCase()) ||
+      r.label.toLowerCase().includes((a.regle || '').toLowerCase())
     )
-
-    // Règles avec logique réelle
     const aLogique = REGLES_METIER.some(rm =>
       r.label.toLowerCase().includes(rm.toLowerCase()) ||
       rm.toLowerCase().includes(r.label.toLowerCase())
     )
-
     if (!aLogique) {
-      // Règle affichée mais sans logique implémentée
-      lignes.push({
-        type: 'na',
-        regle: r.label,
-        text: `Non vérifiable automatiquement — aucun document correspondant trouvé dans le dossier.`,
-      })
+      lignes.push({ type: 'na', regle: r.label, text: `Non vérifiable automatiquement — aucun document correspondant trouvé.` })
       return
     }
-
     if (alertesRegle.length === 0) {
-      // Règle vérifiée, aucune anomalie
       let msg = ''
-      if (r.label === 'Temps et personnel')
+      if (r.label.includes('Temps et personnel') || r.label.includes('Salarié'))
         msg = docsAnalyses.some(d => d.type === 'Relevé de temps')
-          ? `Aucune incohérence détectée entre les relevés de temps et les fiches personnel.`
-          : `Aucun relevé de temps ou fiche personnel trouvé pour vérifier cette règle.`
-      else if (r.label === 'Contrat et facture')
+          ? `Aucune incohérence détectée entre relevés de temps et déclarations copilote.`
+          : `Aucun relevé de temps — règle non vérifiable.`
+      else if (r.label.includes('Contrat et facture'))
         msg = docsAnalyses.some(d => d.type === 'Contrat') && docsAnalyses.some(d => d.type === 'Facture')
-          ? `La facture est cohérente avec le contrat — montant dans les limites contractuelles.`
-          : `Contrat ou facture absent(e) du dossier — règle non applicable.`
-      else if (r.label === 'Cohérence des dates')
-        msg = `Les périodes des documents sont cohérentes avec la durée du projet.`
+          ? `Facture(s) et contrat(s) présents et cohérents.`
+          : `Contrat ou facture absent(e) — règle partiellement applicable.`
+      else if (r.label.includes('Pièce manquante'))
+        msg = `Tous les types de pièces requis sont présents.`
+      else if (r.label.includes('dates') || r.label.includes('période'))
+        msg = `Les périodes des documents sont cohérentes avec la durée déclarée.`
       else if (r.label.includes('contemporain') || r.label.includes('trop propres'))
-        msg = docsAnalyses.some(d => d.type === 'Relevé de temps')
-          ? `Aucun relevé suspect détecté (entrées uniformes ou reconstituées a posteriori).`
-          : `Aucun relevé de temps à analyser.`
+        msg = `Aucun relevé suspect détecté.`
       else
-        msg = `Aucune anomalie détectée.`
-
+        msg = `Aucune anomalie détectée pour cette règle.`
       lignes.push({ type: 'ok', regle: r.label, text: msg })
     } else {
-      // Anomalies détectées
       alertesRegle.forEach(a => {
-        lignes.push({
-          type: a.severity === 'high' ? 'critique' : 'warn',
-          regle: r.label,
-          text: a.description,
-          sources: a.sources,
-        })
+        lignes.push({ type: a.severity === 'high' ? 'critique' : 'warn', regle: r.label, text: a.description, sources: a.sources })
       })
     }
   })
 
-  // -- Conclusion --
+  // -- Pièces manquantes --
+  const alertesPieces = alertesOuvertes.filter(a => (a.regle || '').includes('Pièce manquante'))
+  alertesPieces.filter(a => !rules.some(r => r.label.includes('Pièce'))).forEach(a => {
+    lignes.push({ type: 'warn', regle: a.regle, text: a.description, sources: [] })
+  })
+
+  // -- Conclusion STRICTE --
   const nbProblemes = alertesOuvertes.length
   let conclusion = ''
-  if (nbProblemes === 0 && docsEchoues.length === 0) {
-    conclusion = `✓ Dossier cohérent — aucune anomalie détectée sur l'ensemble des règles vérifiées.`
+  if (nbProblemes === 0 && docsEchoues.length === 0 && fiche) {
+    conclusion = `✓ Aucune incohérence détectée. Le dossier est cohérent avec les déclarations du copilote et les règles CIR vérifiées. Une validation humaine reste obligatoire.`
+  } else if (nbProblemes === 0 && !fiche) {
+    conclusion = `⚠ Aucune fiche de contexte disponible. Le copilote doit être complété avant toute vérification de cohérence.`
   } else if (nbProblemes === 0 && docsEchoues.length > 0) {
-    conclusion = `Le dossier ne présente pas d'anomalie sur les documents exploitables. ${docsEchoues.length} fichier(s) non lisible(s) nécessitent une action du client avant une vérification complète.`
+    conclusion = `⚠ ${docsEchoues.length} fichier(s) non lisible(s) à corriger. Les documents exploitables ne présentent pas d'anomalie.`
   } else {
-    conclusion = `${nbProblemes} anomalie(s) détectée(s) nécessitant l'attention du consultant.` +
-      (docsInconnus.length > 0 ? ` ${docsInconnus.length} document(s) de type non reconnu à classifier manuellement.` : '')
+    conclusion = `✗ ${nbProblemes} incohérence(s) : ${alertesHigh.length > 0 ? `${alertesHigh.length} critique(s)` : ''}${alertesHigh.length > 0 && alertesMedium.length > 0 ? ', ' : ''}${alertesMedium.length > 0 ? `${alertesMedium.length} à vérifier` : ''}. Ce dossier nécessite des corrections avant tout dépôt CIR.`
   }
   lignes.push({ type: 'conclusion', text: conclusion })
 
   return {
     lignes,
-    stats: {
-      total: documents.length,
-      analyses: docsAnalyses.length,
-      echoues: docsEchoues.length,
-      valides: docsValides.length,
-      anomalies: alertesOuvertes.length,
-    },
+    stats: { total: documents.length, analyses: docsAnalyses.length, echoues: docsEchoues.length, valides: docsValides.length, anomalies: alertesOuvertes.length, high: alertesHigh.length, medium: alertesMedium.length },
     date: new Date().toLocaleString('fr-FR'),
   }
 }
@@ -323,9 +331,9 @@ function genererRapportNarratif(documents, alertes, rules, fiche) {
 // -- Dossier view -------------------------------------------------------------
 
 function DossierView({ navigate, client, onBack }) {
+  const { t } = useI18n()
   const [tab, setTab]                     = useState('documents')
   const [rules, setRules]                 = useState(DEFAULT_RULES)
-  const [newRule, setNewRule]             = useState('')
   const [customQuestions, setCustomQuestions] = useState(() => getCustomQuestions())
   const [newQuestion, setNewQuestion]     = useState('')
   const [alerts, setAlerts]               = useState([])
@@ -346,6 +354,15 @@ function DossierView({ navigate, client, onBack }) {
   const [grilleNotes, setGrilleNotes]   = useState({})
   const [grilleExtra, setGrilleExtra]   = useState([]) // lignes libres ajoutées par le consultant
   const [newGrilleLabel, setNewGrilleLabel] = useState('')
+  const [newRule, setNewRule]           = useState('')
+  const [demandeAlerte, setDemandeAlerte] = useState(null) // id de l'alerte dont on demande une pièce
+  const [demandeNote, setDemandeNote]   = useState('')
+
+  // Email
+  const [emailTo, setEmailTo]           = useState('')
+  const [emailSending, setEmailSending] = useState(false)
+  const [emailStatus, setEmailStatus]   = useState(null) // null | 'success' | 'error' | 'unconfigured'
+  const [emailError, setEmailError]     = useState('')
 
   // Rapport
   const twinMapRef = useRef(null)
@@ -948,46 +965,90 @@ function DossierView({ navigate, client, onBack }) {
     doc.save(`rapport_cir_${client?.nom ?? 'client'}_${reportData.meta.date.replace(/\//g, '-')}.pdf`)
   }
 
+  // -- Email --
+  async function envoyerEmail() {
+    if (!emailTo.trim() || emailSending) return
+    setEmailSending(true)
+    setEmailStatus(null)
+    setEmailError('')
+
+    if (!isEmailJSConfigured()) {
+      setEmailStatus('unconfigured')
+      setEmailSending(false)
+      return
+    }
+
+    const alertesOuvertes = alerts.filter(a => a.status === 'open')
+    const statut = alertesOuvertes.length > 0 ? 'Anomalies détectées' : 'Cohérent'
+    const projetNom = ficheContexte?.Projet || ficheContexte?.projet || 'Non précisé'
+    const periode   = ficheContexte?.Période || ficheContexte?.periode || 'Non précisée'
+
+    const result = await envoyerRapportEmail({
+      toEmail:      emailTo.trim(),
+      clientName:   `${client.prenom} ${client.nom}`,
+      projetNom,
+      periode,
+      nbDocs:       documents.length,
+      nbAlertes:    alertesOuvertes.length,
+      statutGlobal: statut,
+      senderName:   'CIR Intelligence · LEYTON',
+      dateEnvoi:    new Date().toLocaleString('fr-FR'),
+    })
+
+    setEmailSending(false)
+    if (result.success) {
+      setEmailStatus('success')
+      setEmailTo('')
+    } else {
+      setEmailStatus('error')
+      setEmailError(result.error || 'Erreur inconnue')
+    }
+  }
+
   // -- Render ------------------------------------------------------------------
   return (
-    <div className="min-h-screen bg-[#0d1b2a] flex flex-col">
+    <div className="min-h-screen bg-[#F6F3EE] flex flex-col">
 
       {/* Header */}
-      <header className="flex items-center gap-4 px-8 py-5 border-b border-white/10">
-        <button onClick={onBack} className="flex items-center gap-2 text-white/40 hover:text-white transition-colors text-sm">
+      <header className="flex items-center gap-4 px-8 py-5 bg-white border-b border-[#E5E0D8] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <button onClick={onBack} className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827] transition-colors text-sm">
           <ArrowLeft size={18} />
-          Tous les clients
+          {t('dossier.backBtn')}
         </button>
         <div className="flex-1 ml-2">
-          <h1 className="text-white font-bold text-lg">
-            Dossier de {client?.prenom} {client?.nom}
+          <h1 className="text-[#111827] font-bold text-lg flex items-center gap-2">
+            <span className="text-[#F25C19] font-black text-xl tracking-widest">LEYTON</span>
+            <span className="text-[#E5E0D8]">|</span>
+            <span className="text-[#111827] font-semibold">CIR Intelligence</span>
+            <span className="text-[#6B7280] font-normal text-base">— {client?.prenom} {client?.nom}</span>
           </h1>
-          <p className="text-white/40 text-sm">{client?.email} · Inscrit le {client?.createdAt}</p>
+          <p className="text-[#6B7280] text-sm">{client?.email} · Inscrit le {client?.createdAt}</p>
         </div>
         <div className="flex gap-3">
-          <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-center">
-            <p className="text-white font-bold text-lg">{documents.length}</p>
-            <p className="text-white/40 text-xs">Documents</p>
+          <div className="bg-white border border-[#E5E0D8] rounded-xl px-4 py-2 text-center shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+            <p className="text-[#111827] font-bold text-lg">{documents.length}</p>
+            <p className="text-[#6B7280] text-xs">Documents</p>
           </div>
-          <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl px-4 py-2 text-center">
-            <p className="text-yellow-400 font-bold text-lg">{totalAlertes}</p>
-            <p className="text-yellow-400/60 text-xs">Alertes</p>
+          <div className="bg-[#fffbeb] border border-[#fde68a] rounded-xl px-4 py-2 text-center">
+            <p className="text-[#b45309] font-bold text-lg">{totalAlertes}</p>
+            <p className="text-[#b45309] text-xs">Alertes</p>
           </div>
           {unknownTypeDocs.length > 0 && (
-            <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl px-4 py-2 text-center">
-              <p className="text-orange-400 font-bold text-lg">{unknownTypeDocs.length}</p>
-              <p className="text-orange-400/60 text-xs">Type inconnu</p>
+            <div className="bg-[#FFF3ED] border border-[#FDDCC4] rounded-xl px-4 py-2 text-center">
+              <p className="text-[#F25C19] font-bold text-lg">{unknownTypeDocs.length}</p>
+              <p className="text-[#F25C19] text-xs">Type inconnu</p>
             </div>
           )}
-          <div className="bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2 text-center">
-            <p className="text-green-400 font-bold text-lg">{okDocs}</p>
-            <p className="text-green-400/60 text-xs">Validés</p>
+          <div className="bg-[#f0fdf4] border border-[#bbf7d0] rounded-xl px-4 py-2 text-center">
+            <p className="text-[#15803d] font-bold text-lg">{okDocs}</p>
+            <p className="text-[#15803d] text-xs">Validés</p>
           </div>
         </div>
+        <LangSwitch />
       </header>
 
       {/* Tabs */}
-      <div className="flex gap-1 px-8 pt-5 border-b border-white/10">
+      <div className="flex gap-1 px-8 pt-5 bg-white border-b border-[#E5E0D8]">
         {[
           { key: 'documents', label: 'Documents déposés' },
           { key: 'rules',     label: 'Règles de cohérence' },
@@ -996,7 +1057,7 @@ function DossierView({ navigate, client, onBack }) {
         ].map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
             className={`px-5 py-2.5 text-sm font-medium transition-all border-b-2 -mb-px
-              ${tab === t.key ? 'text-white border-[#00b4d8]' : 'text-white/40 border-transparent hover:text-white/70'}`}>
+              ${tab === t.key ? 'text-[#F25C19] border-[#F25C19]' : 'text-[#6B7280] border-transparent hover:text-[#111827]'}`}>
             {t.label}
           </button>
         ))}
@@ -1010,47 +1071,47 @@ function DossierView({ navigate, client, onBack }) {
 
             {/* Fiche de contexte */}
             {ficheContexte ? (
-              <div className="bg-[#00b4d8]/5 border border-[#00b4d8]/20 rounded-2xl overflow-hidden">
-                <div className="px-6 py-3 border-b border-[#00b4d8]/15 flex items-center justify-between">
+              <div className="bg-[#F25C19]/5 border border-[#F25C19]/20 rounded-2xl overflow-hidden">
+                <div className="px-6 py-3 border-b border-[#F25C19]/15 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <CheckCircle size={15} className="text-[#00b4d8]" />
-                    <span className="text-[#00b4d8] font-semibold text-sm">Fiche de contexte — déclarée par le client</span>
+                    <CheckCircle size={15} className="text-[#F25C19]" />
+                    <span className="text-[#F25C19] font-semibold text-sm">Fiche de contexte — déclarée par le client</span>
                   </div>
-                  <span className="text-white/25 text-xs">Confirmée le {ficheContexte._confirmedAt}</span>
+                  <span className="text-[#9CA3AF] text-xs">Confirmée le {ficheContexte._confirmedAt}</span>
                 </div>
                 <div className="px-6 py-4 grid grid-cols-2 gap-x-8 gap-y-2">
                   {Object.entries(ficheContexte)
                     .filter(([k]) => k !== '_confirmedAt')
                     .map(([k, v]) => (
                       <div key={k} className="flex gap-2 text-sm">
-                        <span className="text-white/40 shrink-0 w-24">{k} :</span>
-                        <span className="text-white/80">{v}</span>
+                        <span className="text-[#6B7280] shrink-0 w-24">{k} :</span>
+                        <span className="text-[#111827]">{v}</span>
                       </div>
                     ))}
                 </div>
               </div>
             ) : (
-              <div className="bg-white/3 border border-white/10 rounded-2xl px-6 py-4 flex items-center gap-3">
+              <div className="bg-[#F6F3EE] border border-[#E5E0D8] rounded-2xl px-6 py-4 flex items-center gap-3">
                 <div className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
-                <p className="text-white/40 text-sm">En attente de la fiche de contexte — le client n'a pas encore complété le copilote.</p>
+                <p className="text-[#6B7280] text-sm">En attente de la fiche de contexte — le client n'a pas encore complété le copilote.</p>
               </div>
             )}
 
             {/* Carte des preuves reliées */}
             <TwinMap jumeau={jumeau} alertes={alerts} />
 
-            {/* Registre documentaire */}            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <span className="text-white font-semibold">Registre documentaire</span>
-                <span className="text-white/40 text-sm">{documents.length} document(s)</span>
+            {/* Registre documentaire */}            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
+                <span className="text-[#111827] font-semibold">Registre documentaire</span>
+                <span className="text-[#6B7280] text-sm">{documents.length} document(s)</span>
               </div>
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-[#E5E0D8]">
                 {documents.length === 0 ? (
                   <div className="px-6 py-8 flex flex-col items-center gap-3 text-center">
-                    <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
-                      <FileText size={20} className="text-white/20" />
+                    <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center">
+                      <FileText size={20} className="text-[#9CA3AF]" />
                     </div>
-                    <p className="text-white/30 text-sm">Aucun document déposé pour le moment.</p>
+                    <p className="text-[#9CA3AF] text-sm">Aucun document déposé pour le moment.</p>
                   </div>
                 ) : (
                   <>
@@ -1061,29 +1122,29 @@ function DossierView({ navigate, client, onBack }) {
 
                       return (
                         <div key={i}
-                          className={`flex items-center gap-4 px-5 py-3 hover:bg-white/[0.03] cursor-pointer transition-colors ${isSelected ? 'bg-[#00b4d8]/5' : ''}`}
+                          className={`flex items-center gap-4 px-5 py-3 hover:bg-[#F6F3EE] cursor-pointer transition-colors ${isSelected ? 'bg-[#F25C19]/5' : ''}`}
                           onClick={() => setSelectedDoc(isSelected ? null : d)}
                         >
-                          <FileText size={14} className={`shrink-0 ${isSelected ? 'text-[#00b4d8]' : 'text-[#00b4d8]/60'}`} />
+                          <FileText size={14} className={`shrink-0 ${isSelected ? 'text-[#F25C19]' : 'text-[#F25C19]/60'}`} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-white text-sm truncate">{d.name}</p>
-                            <p className="text-white/40 text-xs mt-0.5 truncate">{d.fields_summary || d.fields || '—'}</p>
+                            <p className="text-[#111827] text-sm truncate">{d.name}</p>
+                            <p className="text-[#6B7280] text-xs mt-0.5 truncate">{d.fields_summary || d.fields || '—'}</p>
                           </div>
-                          <span className="text-white/50 text-xs shrink-0 w-32 text-center">{d.type || '—'}</span>
+                          <span className="text-[#6B7280] text-xs shrink-0 w-32 text-center">{d.type || '—'}</span>
                           {score > 0 ? (
                             <div className="flex items-center gap-2 shrink-0">
                               <div className="w-14 h-1.5 bg-white/10 rounded-full overflow-hidden">
                                 <div className={`h-full rounded-full ${score >= 90 ? 'bg-green-400' : score >= 70 ? 'bg-yellow-400' : 'bg-red-400'}`}
                                   style={{ width: `${score}%` }} />
                               </div>
-                              <span className="text-white/50 text-xs">{score}%</span>
+                              <span className="text-[#6B7280] text-xs">{score}%</span>
                             </div>
-                          ) : <span className="text-white/20 text-xs w-20 shrink-0">—</span>}
+                          ) : <span className="text-[#9CA3AF] text-xs w-20 shrink-0">—</span>}
                           <span className={`text-xs px-2.5 py-1 rounded-full font-medium shrink-0
-                            ${isOk ? 'bg-green-500/15 text-green-400' : 'bg-yellow-500/15 text-yellow-400'}`}>
+                            ${isOk ? 'bg-[#f0fdf4] text-[#15803d]' : 'bg-[#fffbeb] text-[#b45309]'}`}>
                             {isOk ? '● Passé' : '● À examiner'}
                           </span>
-                          <Info size={13} className={`shrink-0 transition-colors ${isSelected ? 'text-[#00b4d8]' : 'text-white/20'}`} />
+                          <Info size={13} className={`shrink-0 transition-colors ${isSelected ? 'text-[#F25C19]' : 'text-[#9CA3AF]'}`} />
                         </div>
                       )
                     })}
@@ -1093,49 +1154,49 @@ function DossierView({ navigate, client, onBack }) {
             </div>
 
             {/* Demander des documents */}
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center gap-2">
-                <FolderPlus size={16} className="text-[#00b4d8]" />
-                <span className="text-white font-semibold">Demander des documents au client</span>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center gap-2">
+                <FolderPlus size={16} className="text-[#F25C19]" />
+                <span className="text-[#111827] font-semibold">Demander des documents au client</span>
               </div>
               <div className="px-6 py-5 space-y-4">
-                <p className="text-white/40 text-sm">Les demandes apparaissent immédiatement dans l'espace client comme notification.</p>
+                <p className="text-[#6B7280] text-sm">Les demandes apparaissent immédiatement dans l'espace client comme notification.</p>
                 <div className="flex gap-3">
                   <div className="flex-1 space-y-2">
                     <input
                       value={newDocType}
                       onChange={e => setNewDocType(e.target.value)}
                       placeholder="Type de document requis (ex : Avenant au contrat Tech Solutions)"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/25 text-sm outline-none focus:border-[#00b4d8]/50"
+                      className="w-full bg-white border border-[#E5E0D8] rounded-xl px-4 py-2.5 text-[#111827] placeholder-[#9CA3AF] text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                     />
                     <input
                       value={newDocNote}
                       onChange={e => setNewDocNote(e.target.value)}
                       placeholder="Note pour le client (optionnel)"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/25 text-sm outline-none focus:border-[#00b4d8]/50"
+                      className="w-full bg-white border border-[#E5E0D8] rounded-xl px-4 py-2.5 text-[#111827] placeholder-[#9CA3AF] text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                     />
                   </div>
                   <button
                     onClick={addRequiredDoc}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-medium transition-colors self-start"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-[#F25C19] hover:bg-[#D84A10] text-[#111827] rounded-xl text-sm font-medium transition-colors self-start"
                   >
                     <Send size={15} /> Envoyer
                   </button>
                 </div>
 
                 {requiredDocs.length > 0 && (
-                  <div className="border border-white/10 rounded-xl overflow-hidden mt-2">
-                    <div className="px-4 py-2 bg-white/5 border-b border-white/10">
-                      <span className="text-white/50 text-xs font-medium uppercase tracking-wide">Demandes envoyées</span>
+                  <div className="border border-[#E5E0D8] rounded-xl overflow-hidden mt-2">
+                    <div className="px-4 py-2 bg-white border-b border-[#E5E0D8]">
+                      <span className="text-[#6B7280] text-xs font-medium uppercase tracking-wide">Demandes envoyées</span>
                     </div>
                     {requiredDocs.map(d => (
-                      <div key={d.id} className="flex items-start gap-3 px-4 py-3 border-b border-white/5 last:border-0">
-                        <Bell size={14} className="text-[#00b4d8] mt-0.5 shrink-0" />
+                      <div key={d.id} className="flex items-start gap-3 px-4 py-3 border-b border-[#E5E0D8] last:border-0">
+                        <Bell size={14} className="text-[#F25C19] mt-0.5 shrink-0" />
                         <div className="flex-1">
-                          <p className="text-white text-sm font-medium">{d.type}</p>
-                          {d.note && <p className="text-white/40 text-xs mt-0.5">{d.note}</p>}
+                          <p className="text-[#111827] text-sm font-medium">{d.type}</p>
+                          {d.note && <p className="text-[#6B7280] text-xs mt-0.5">{d.note}</p>}
                         </div>
-                        <button onClick={() => removeRequiredDoc(d.id)} className="text-white/20 hover:text-red-400 transition-colors">
+                        <button onClick={() => removeRequiredDoc(d.id)} className="text-[#9CA3AF] hover:text-[#b91c1c] transition-colors">
                           <Trash2 size={13} />
                         </button>
                       </div>
@@ -1146,28 +1207,43 @@ function DossierView({ navigate, client, onBack }) {
             </div>
 
             {/* Alertes */}
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <span className="text-white font-semibold">Alertes</span>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
+                <span className="text-[#111827] font-semibold">Alertes</span>
                 {totalAlertes > 0 && (
-                  <span className="text-xs bg-yellow-500/15 text-yellow-400 px-2.5 py-1 rounded-full font-medium">
+                  <span className="text-xs bg-[#fffbeb] text-[#b45309] px-2.5 py-1 rounded-full font-medium">
                     {totalAlertes} alerte(s)
                   </span>
                 )}
               </div>
-              {alerts.length === 0 ? (
+              {/* Bouton de vérification — toujours visible si des documents sont présents */}
+              {documents.length > 0 && (
+                <div className="px-6 pt-4 pb-2 flex items-center justify-between border-b border-[#E5E0D8]">
+                  <p className="text-[#6B7280] text-xs">
+                    {alerts.length > 0
+                      ? `Dernière vérification : ${alerts.length} alerte(s). Relancez pour une analyse fraîche.`
+                      : 'Aucune vérification effectuée — lancez l\'analyse de cohérence.'}
+                  </p>
+                  <button onClick={lancerVerification}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#F25C19] hover:bg-[#D84A10] text-white rounded-xl text-sm font-medium transition-colors shrink-0">
+                    <ShieldCheck size={15} /> Lancer la vérification de cohérence
+                  </button>
+                </div>
+              )}
+
+            {alerts.length === 0 ? (
                 <div className="px-6 py-5 space-y-4">
 
                   {/* Fichiers non lisibles (images/scans) → vraies alertes */}
                   {imageFiles.length > 0 && (
                     <div className="space-y-2">
-                      <p className="text-white/40 text-xs uppercase tracking-wide font-medium">Fichiers non lisibles — extraction impossible</p>
+                      <p className="text-[#6B7280] text-xs uppercase tracking-wide font-medium">Fichiers non lisibles — extraction impossible</p>
                       {imageFiles.map((d, i) => (
-                        <div key={i} className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
-                          <AlertTriangle size={14} className="text-red-400 mt-0.5 shrink-0" />
+                        <div key={i} className="flex items-start gap-3 bg-[#fdecec] border border-[#b91c1c]/20 rounded-xl px-4 py-3">
+                          <AlertTriangle size={14} className="text-[#b91c1c] mt-0.5 shrink-0" />
                           <div>
-                            <p className="text-white text-sm font-medium">{d.name}</p>
-                            <p className="text-white/50 text-xs mt-0.5">Aucune information n'a pu être extraite de ce fichier (image / scan). Le client a été notifié de redéposer ce document en PDF texte ou Word.</p>
+                            <p className="text-[#111827] text-sm font-medium">{d.name}</p>
+                            <p className="text-[#6B7280] text-xs mt-0.5">Aucune information n'a pu être extraite de ce fichier (image / scan). Le client a été notifié de redéposer ce document en PDF texte ou Word.</p>
                           </div>
                         </div>
                       ))}
@@ -1177,13 +1253,13 @@ function DossierView({ navigate, client, onBack }) {
                   {/* Fichiers extraction échouée (Cas 3b) → alertes */}
                   {failedDocs.length > 0 && (
                     <div className="space-y-2">
-                      <p className="text-white/40 text-xs uppercase tracking-wide font-medium">Fichiers avec extraction échouée</p>
+                      <p className="text-[#6B7280] text-xs uppercase tracking-wide font-medium">Fichiers avec extraction échouée</p>
                       {failedDocs.map((d, i) => (
-                        <div key={i} className="flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
-                          <AlertTriangle size={14} className="text-red-400 mt-0.5 shrink-0" />
+                        <div key={i} className="flex items-start gap-3 bg-[#fdecec] border border-[#b91c1c]/20 rounded-xl px-4 py-3">
+                          <AlertTriangle size={14} className="text-[#b91c1c] mt-0.5 shrink-0" />
                           <div>
-                            <p className="text-white text-sm font-medium">{d.name}</p>
-                            <p className="text-white/50 text-xs mt-0.5">Le contenu de ce fichier n'a pas pu être extrait. Vérifiez que le fichier n'est pas corrompu ou protégé, et demandez au client de le redéposer.</p>
+                            <p className="text-[#111827] text-sm font-medium">{d.name}</p>
+                            <p className="text-[#6B7280] text-xs mt-0.5">Le contenu de ce fichier n'a pas pu être extrait. Vérifiez que le fichier n'est pas corrompu ou protégé, et demandez au client de le redéposer.</p>
                           </div>
                         </div>
                       ))}
@@ -1193,70 +1269,116 @@ function DossierView({ navigate, client, onBack }) {
                   {/* Fichiers type inconnu (Cas 2) → information, pas une alerte */}
                   {unknownTypeDocs.length > 0 && (
                     <div className="space-y-2">
-                      <p className="text-white/40 text-xs uppercase tracking-wide font-medium">Fichiers à classifier manuellement</p>
+                      <p className="text-[#6B7280] text-xs uppercase tracking-wide font-medium">Fichiers à classifier manuellement</p>
                       {unknownTypeDocs.map((d, i) => (
-                        <div key={i} className="flex items-start gap-3 bg-orange-500/10 border border-orange-500/20 rounded-xl px-4 py-3">
-                          <Info size={14} className="text-orange-400 mt-0.5 shrink-0" />
+                        <div key={i} className="flex items-start gap-3 bg-[#FFF3ED] border border-[#FDDCC4] rounded-xl px-4 py-3">
+                          <Info size={14} className="text-[#F25C19] mt-0.5 shrink-0" />
                           <div>
-                            <p className="text-white text-sm font-medium">{d.name}</p>
-                            <p className="text-white/50 text-xs mt-0.5">Les informations ont été extraites mais le type de ce document n'a pas pu être reconnu automatiquement. Vérifiez et classifiez-le manuellement si nécessaire.</p>
+                            <p className="text-[#111827] text-sm font-medium">{d.name}</p>
+                            <p className="text-[#6B7280] text-xs mt-0.5">Les informations ont été extraites mais le type de ce document n'a pas pu être reconnu automatiquement. Vérifiez et classifiez-le manuellement si nécessaire.</p>
                           </div>
                         </div>
                       ))}
                     </div>
                   )}
 
-                  <div className="flex flex-col items-center gap-3 text-center py-4">
-                    {documents.length > 0 && (
-                      <button onClick={lancerVerification}
-                        className="flex items-center gap-2 px-4 py-2 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-medium transition-colors">
-                        <ShieldCheck size={15} /> Lancer la vérification de cohérence
-                      </button>
-                    )}
-                  </div>
+                  {documents.length === 0 && (
+                    <div className="flex flex-col items-center gap-2 text-center py-4">
+                      <p className="text-[#9CA3AF] text-sm">Aucun document déposé — la vérification de cohérence n'est pas disponible.</p>
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-[#E5E0D8]">
                   {alerts.map(a => (
                     <div key={a.id} className={`px-6 py-4 ${a.status === 'resolved' ? 'opacity-40' : ''}`}>
                       <div className="flex items-start gap-3 cursor-pointer"
                         onClick={() => setExpandedAlert(expandedAlert === a.id ? null : a.id)}>
-                        <AlertTriangle size={16} className={`mt-0.5 shrink-0 ${a.severity === 'high' ? 'text-red-400' : 'text-yellow-400'}`} />
+                        <AlertTriangle size={16} className={`mt-0.5 shrink-0 ${a.severity === 'high' ? 'text-[#b91c1c]' : 'text-[#b45309]'}`} />
                         <div className="flex-1">
                           <div className="flex items-center justify-between">
-                            <span className="text-white font-medium text-sm">{a.rule}</span>
+                            <span className="text-[#111827] font-medium text-sm">{a.rule}</span>
                             <div className="flex items-center gap-2">
                               <span className={`text-xs px-2 py-0.5 rounded-full
-                                ${a.status === 'resolved' ? 'bg-green-500/15 text-green-400'
-                                  : a.severity === 'high' ? 'bg-red-500/15 text-red-400'
-                                  : 'bg-yellow-500/15 text-yellow-400'}`}>
+                                ${a.status === 'resolved' ? 'bg-[#f0fdf4] text-[#15803d]'
+                                  : a.severity === 'high' ? 'bg-[#fdecec] text-[#b91c1c]'
+                                  : 'bg-[#fffbeb] text-[#b45309]'}`}>
                                 {a.status === 'resolved' ? 'Résolu' : a.severity === 'high' ? 'Critique' : 'Moyen'}
                               </span>
                               {expandedAlert === a.id
-                                ? <ChevronUp size={14} className="text-white/40" />
-                                : <ChevronDown size={14} className="text-white/40" />}
+                                ? <ChevronUp size={14} className="text-[#6B7280]" />
+                                : <ChevronDown size={14} className="text-[#6B7280]" />}
                             </div>
                           </div>
-                          <p className="text-white/40 text-xs mt-0.5 line-clamp-1">{a.description}</p>
+                          <p className="text-[#6B7280] text-xs mt-0.5 line-clamp-1">{a.description}</p>
                         </div>
                       </div>
                       {expandedAlert === a.id && (
                         <div className="mt-4 ml-7 space-y-3">
-                          <p className="text-white/60 text-sm leading-relaxed">{a.description}</p>
+                          <p className="text-[#6B7280] text-sm leading-relaxed">{a.description}</p>
                           <div className="flex flex-wrap gap-2">
                             {a.sources.map(s => (
-                              <span key={s} className="bg-[#00b4d8]/10 border border-[#00b4d8]/20 text-[#00b4d8] text-xs px-2.5 py-1 rounded-lg">{s}</span>
+                              <span key={s} className="bg-[#F25C19]/10 border border-[#F25C19]/20 text-[#F25C19] text-xs px-2.5 py-1 rounded-lg">{s}</span>
                             ))}
                           </div>
                           {a.status === 'open' && (
-                            <div className="flex gap-2 pt-1">
-                              <button onClick={() => resolveAlert(a.id)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-500/15 text-green-400 rounded-lg text-xs font-medium hover:bg-green-500/25 transition-colors">
-                                <CheckCircle size={13} /> Marquer résolu
-                              </button>
-                              <button className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 text-white/50 rounded-lg text-xs font-medium hover:bg-white/10 transition-colors">
-                                Demander une pièce
-                              </button>
+                            <div className="flex flex-col gap-2 pt-1">
+                              <div className="flex gap-2">
+                                <button onClick={() => resolveAlert(a.id)}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#f0fdf4] text-[#15803d] rounded-lg text-xs font-medium hover:bg-[#dcfce7] transition-colors">
+                                  <CheckCircle size={13} /> Marquer résolu
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    if (demandeAlerte === a.id) {
+                                      setDemandeAlerte(null)
+                                      setDemandeNote('')
+                                    } else {
+                                      setDemandeAlerte(a.id)
+                                      setDemandeNote(a.regle || '')
+                                    }
+                                  }}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FFF3ED] text-[#F25C19] border border-[#F25C19]/20 rounded-lg text-xs font-medium hover:bg-[#FFE8D6] transition-colors">
+                                  <FolderPlus size={13} /> Demander une pièce
+                                </button>
+                              </div>
+                              {demandeAlerte === a.id && (
+                                <div className="mt-1 flex gap-2 items-center bg-[#FFF3ED] border border-[#F25C19]/20 rounded-xl px-3 py-2.5">
+                                  <input
+                                    value={demandeNote}
+                                    onChange={e => setDemandeNote(e.target.value)}
+                                    placeholder="Type de document à demander…"
+                                    className="flex-1 bg-white border border-[#E5E0D8] rounded-lg px-3 py-1.5 text-[#111827] text-xs outline-none focus:border-[#F25C19]"
+                                  />
+                                  <button
+                                    onClick={() => {
+                                      if (!demandeNote.trim() || !client) return
+                                      addMessage(client.id, {
+                                        from: 'consultant',
+                                        type: 'doc_request',
+                                        docType: demandeNote.trim(),
+                                        note: `Lié à l'alerte : ${a.regle || ''}`,
+                                        text: `Le consultant vous demande de déposer : **${demandeNote.trim()}** (suite à l'anomalie détectée : ${a.regle || ''})`,
+                                        read: false,
+                                      })
+                                      const updated = [
+                                        ...requiredDocs,
+                                        { id: Date.now(), type: demandeNote.trim(), note: `Alerte : ${a.regle || ''}`, done: false },
+                                      ]
+                                      setLocalRequiredDocs(updated)
+                                      setRequiredDocs(client.id, updated)
+                                      setDemandeAlerte(null)
+                                      setDemandeNote('')
+                                    }}
+                                    className="flex items-center gap-1 px-3 py-1.5 bg-[#F25C19] hover:bg-[#D84A10] text-white rounded-lg text-xs font-medium transition-colors shrink-0">
+                                    <Send size={12} /> Envoyer
+                                  </button>
+                                  <button onClick={() => { setDemandeAlerte(null); setDemandeNote('') }}
+                                    className="text-[#9CA3AF] hover:text-[#111827] transition-colors">
+                                    <X size={14} />
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1272,21 +1394,21 @@ function DossierView({ navigate, client, onBack }) {
         {/* == TAB : Règles == */}
         {tab === 'rules' && (
           <div className="space-y-6">
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <span className="text-white font-semibold">Règles de cohérence CIR</span>
-                <span className="text-white/40 text-sm">{rules.filter(r => r.active).length} actives sur {rules.length}</span>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
+                <span className="text-[#111827] font-semibold">Règles de cohérence CIR</span>
+                <span className="text-[#6B7280] text-sm">{rules.filter(r => r.active).length} actives sur {rules.length}</span>
               </div>
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-[#E5E0D8]">
                 {rules.map(r => (
                   <div key={r.id} className="flex items-center gap-4 px-6 py-3.5">
-                    <ShieldCheck size={15} className={r.active ? 'text-[#00b4d8]' : 'text-white/20'} />
-                    <span className={`flex-1 text-sm ${r.active ? 'text-white' : 'text-white/30'}`}>{r.label}</span>
+                    <ShieldCheck size={15} className={r.active ? 'text-[#F25C19]' : 'text-[#9CA3AF]'} />
+                    <span className={`flex-1 text-sm ${r.active ? 'text-[#111827]' : 'text-[#9CA3AF]'}`}>{r.label}</span>
                     <button onClick={() => toggleRule(r.id)}
-                      className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${r.active ? 'bg-[#00b4d8]' : 'bg-white/10'}`}>
+                      className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${r.active ? 'bg-[#F25C19]' : 'bg-white/10'}`}>
                       <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${r.active ? 'left-[22px]' : 'left-0.5'}`} />
                     </button>
-                    <button onClick={() => deleteRule(r.id)} className="text-white/20 hover:text-red-400 transition-colors">
+                    <button onClick={() => deleteRule(r.id)} className="text-[#9CA3AF] hover:text-[#b91c1c] transition-colors">
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -1294,15 +1416,15 @@ function DossierView({ navigate, client, onBack }) {
               </div>
             </div>
 
-            <div className="bg-white/5 border border-white/10 rounded-2xl px-6 py-5">
-              <p className="text-white font-medium text-sm mb-3">Ajouter une règle personnalisée</p>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl px-6 py-5">
+              <p className="text-[#111827] font-medium text-sm mb-3">Ajouter une règle personnalisée</p>
               <div className="flex gap-3">
                 <input value={newRule} onChange={e => setNewRule(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && addRule()}
                   placeholder="Ex : Chaque rapport technique doit couvrir la même période que le relevé de temps"
-                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/25 text-sm outline-none focus:border-[#00b4d8]/50" />
+                  className="flex-1 bg-white border border-[#E5E0D8] rounded-xl px-4 py-2.5 text-[#111827] placeholder-[#9CA3AF] text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]" />
                 <button onClick={addRule}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-medium transition-colors">
+                  className="flex items-center gap-2 px-4 py-2.5 bg-[#F25C19] hover:bg-[#D84A10] text-[#111827] rounded-xl text-sm font-medium transition-colors">
                   <Plus size={16} /> Ajouter
                 </button>
               </div>
@@ -1310,26 +1432,26 @@ function DossierView({ navigate, client, onBack }) {
 
             {/* ── Rapport narratif de cohérence ── */}
             {rapportCoherence ? (
-              <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+              <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck size={16} className="text-[#00b4d8]" />
-                    <span className="text-white font-semibold">Résultat de la vérification</span>
+                    <ShieldCheck size={16} className="text-[#F25C19]" />
+                    <span className="text-[#111827] font-semibold">Résultat de la vérification</span>
                   </div>
-                  <span className="text-white/30 text-xs">{rapportCoherence.date}</span>
+                  <span className="text-[#9CA3AF] text-xs">{rapportCoherence.date}</span>
                 </div>
 
                 {/* Stats rapides */}
-                <div className="px-6 py-4 grid grid-cols-4 gap-3 border-b border-white/5">
+                <div className="px-6 py-4 grid grid-cols-4 gap-3 border-b border-[#E5E0D8]">
                   {[
-                    { label: 'Analysés',  value: rapportCoherence.stats.analyses,  color: 'text-white' },
-                    { label: 'Anomalies', value: rapportCoherence.stats.anomalies, color: rapportCoherence.stats.anomalies > 0 ? 'text-red-400' : 'text-green-400' },
-                    { label: 'Validés',   value: rapportCoherence.stats.valides,   color: 'text-green-400' },
-                    { label: 'Non lisibles', value: rapportCoherence.stats.echoues, color: rapportCoherence.stats.echoues > 0 ? 'text-yellow-400' : 'text-white/40' },
+                    { label: 'Analysés',  value: rapportCoherence.stats.analyses,  color: 'text-[#111827]' },
+                    { label: 'Anomalies', value: rapportCoherence.stats.anomalies, color: rapportCoherence.stats.anomalies > 0 ? 'text-[#b91c1c]' : 'text-[#15803d]' },
+                    { label: 'Validés',   value: rapportCoherence.stats.valides,   color: 'text-[#15803d]' },
+                    { label: 'Non lisibles', value: rapportCoherence.stats.echoues, color: rapportCoherence.stats.echoues > 0 ? 'text-[#b45309]' : 'text-[#6B7280]' },
                   ].map(s => (
-                    <div key={s.label} className="bg-white/5 rounded-xl px-3 py-2.5 text-center">
+                    <div key={s.label} className="bg-white rounded-xl px-3 py-2.5 text-center">
                       <p className={`text-lg font-bold ${s.color}`}>{s.value}</p>
-                      <p className="text-white/30 text-xs mt-0.5">{s.label}</p>
+                      <p className="text-[#9CA3AF] text-xs mt-0.5">{s.label}</p>
                     </div>
                   ))}
                 </div>
@@ -1338,16 +1460,16 @@ function DossierView({ navigate, client, onBack }) {
                 <div className="px-6 py-4 space-y-3">
                   {rapportCoherence.lignes.map((l, i) => {
                     if (l.type === 'intro') return (
-                      <p key={i} className="text-white/50 text-xs italic pb-2 border-b border-white/5">{l.text}</p>
+                      <p key={i} className="text-[#6B7280] text-xs italic pb-2 border-b border-[#E5E0D8]">{l.text}</p>
                     )
                     if (l.type === 'conclusion') return (
-                      <div key={i} className="mt-3 pt-3 border-t border-white/10">
-                        <p className="text-white/70 text-sm font-medium">{l.text}</p>
+                      <div key={i} className="mt-3 pt-3 border-t border-[#E5E0D8]">
+                        <p className="text-[#111827] text-sm font-medium">{l.text}</p>
                       </div>
                     )
                     const icon  = l.type === 'ok' ? '✓' : l.type === 'critique' ? '✕' : l.type === 'warn' ? '⚠' : '—'
-                    const color = l.type === 'ok' ? 'text-green-400' : l.type === 'critique' ? 'text-red-400' : l.type === 'warn' ? 'text-yellow-400' : 'text-white/25'
-                    const bg    = l.type === 'ok' ? 'bg-green-500/5 border border-green-500/10' : l.type === 'critique' ? 'bg-red-500/8 border border-red-500/10' : l.type === 'warn' ? 'bg-yellow-500/5 border border-yellow-500/10' : 'bg-white/3 border border-white/5'
+                    const color = l.type === 'ok' ? 'text-[#15803d]' : l.type === 'critique' ? 'text-[#b91c1c]' : l.type === 'warn' ? 'text-[#b45309]' : 'text-[#9CA3AF]'
+                    const bg    = l.type === 'ok' ? 'bg-green-500/5 border border-green-500/10' : l.type === 'critique' ? 'bg-[#fdecec] border border-[#b91c1c]/20' : l.type === 'warn' ? 'bg-[#fffbeb] border border-[#b45309]/20' : 'bg-[#F6F3EE] border border-[#E5E0D8]'
                     return (
                       <div key={i} className={`flex items-start gap-3 rounded-xl px-4 py-3 ${bg}`}>
                         <span className={`text-sm font-bold shrink-0 mt-0.5 w-4 ${color}`}>{icon}</span>
@@ -1355,9 +1477,9 @@ function DossierView({ navigate, client, onBack }) {
                           {l.regle && (
                             <p className={`text-xs font-semibold uppercase tracking-wide mb-1 ${color}`}>{l.regle}</p>
                           )}
-                          <p className="text-white/60 text-sm leading-relaxed">{l.text}</p>
+                          <p className="text-[#6B7280] text-sm leading-relaxed">{l.text}</p>
                           {l.sources?.length > 0 && (
-                            <p className="text-white/25 text-xs mt-1">Sources : {l.sources.join(', ')}</p>
+                            <p className="text-[#9CA3AF] text-xs mt-1">Sources : {l.sources.join(', ')}</p>
                           )}
                         </div>
                       </div>
@@ -1366,9 +1488,17 @@ function DossierView({ navigate, client, onBack }) {
                 </div>
               </div>
             ) : (
-              <div className="bg-white/3 border border-white/5 rounded-2xl px-6 py-5 flex items-center gap-3">
-                <ShieldCheck size={16} className="text-white/20 shrink-0" />
-                <p className="text-white/25 text-sm">Lancez la vérification depuis l'onglet "Documents déposés" pour voir le rapport ici.</p>
+              <div className="bg-[#F6F3EE] border border-[#E5E0D8] rounded-2xl px-6 py-5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck size={16} className="text-[#9CA3AF] shrink-0" />
+                  <p className="text-[#9CA3AF] text-sm">La vérification n'a pas encore été lancée pour ce dossier.</p>
+                </div>
+                {documents.length > 0 && (
+                  <button onClick={lancerVerification}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#F25C19] hover:bg-[#D84A10] text-white rounded-xl text-sm font-medium transition-colors shrink-0">
+                    <ShieldCheck size={15} /> Lancer la vérification
+                  </button>
+                )}
               </div>
             )}
 
@@ -1376,36 +1506,36 @@ function DossierView({ navigate, client, onBack }) {
         )}
         {tab === 'copilote' && (
           <div className="space-y-6">
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10">
-                <span className="text-white font-semibold">Questions du copilote</span>
-                <p className="text-white/40 text-xs mt-0.5">Ces questions sont posées à tous les clients lors de la déclaration initiale</p>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8]">
+                <span className="text-[#111827] font-semibold">Questions du copilote</span>
+                <p className="text-[#6B7280] text-xs mt-0.5">Ces questions sont posées à tous les clients lors de la déclaration initiale</p>
               </div>
-              <div className="divide-y divide-white/5">
-                <div className="px-4 py-2 bg-white/[0.02]">
-                  <p className="text-white/30 text-xs uppercase tracking-wide font-medium">Questions standards (non modifiables)</p>
+              <div className="divide-y divide-[#E5E0D8]">
+                <div className="px-4 py-2 bg-[#F6F3EE]">
+                  <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium">Questions standards (non modifiables)</p>
                 </div>
                 {FIXED_QUESTIONS.map((q, i) => (
                   <div key={i} className="flex items-center gap-3 px-6 py-3">
                     <div className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                      <span className="text-white/40 text-[10px] font-bold">{i + 1}</span>
+                      <span className="text-[#6B7280] text-[10px] font-bold">{i + 1}</span>
                     </div>
-                    <span className="text-white/50 text-sm flex-1">{q}</span>
-                    <span className="text-white/20 text-xs">Fixe</span>
+                    <span className="text-[#6B7280] text-sm flex-1">{q}</span>
+                    <span className="text-[#9CA3AF] text-xs">Fixe</span>
                   </div>
                 ))}
                 {customQuestions.length > 0 && (
                   <>
-                    <div className="px-4 py-2 bg-[#00b4d8]/5">
-                      <p className="text-[#00b4d8]/60 text-xs uppercase tracking-wide font-medium">Questions ajoutées par le consultant</p>
+                    <div className="px-4 py-2 bg-[#F25C19]/5">
+                      <p className="text-[#F25C19]/60 text-xs uppercase tracking-wide font-medium">Questions ajoutées par le consultant</p>
                     </div>
                     {customQuestions.map((q, i) => (
-                      <div key={q.id} className="flex items-center gap-3 px-6 py-3 bg-[#00b4d8]/3">
-                        <div className="w-5 h-5 rounded-full bg-[#00b4d8]/20 flex items-center justify-center shrink-0">
-                          <span className="text-[#00b4d8] text-[10px] font-bold">{FIXED_QUESTIONS.length + i + 1}</span>
+                      <div key={q.id} className="flex items-center gap-3 px-6 py-3 bg-[#F25C19]/3">
+                        <div className="w-5 h-5 rounded-full bg-[#F25C19]/20 flex items-center justify-center shrink-0">
+                          <span className="text-[#F25C19] text-[10px] font-bold">{FIXED_QUESTIONS.length + i + 1}</span>
                         </div>
-                        <span className="text-white/70 text-sm flex-1">{q.text}</span>
-                        <button onClick={() => deleteQuestion(q.id)} className="text-white/20 hover:text-red-400 transition-colors">
+                        <span className="text-[#111827] text-sm flex-1">{q.text}</span>
+                        <button onClick={() => deleteQuestion(q.id)} className="text-[#9CA3AF] hover:text-[#b91c1c] transition-colors">
                           <Trash2 size={14} />
                         </button>
                       </div>
@@ -1413,18 +1543,18 @@ function DossierView({ navigate, client, onBack }) {
                   </>
                 )}
               </div>
-              <div className="px-6 py-4 border-t border-white/10 space-y-2">
-                <p className="text-white/40 text-xs">Exemple : "Avez-vous reçu des subventions publiques ?" ou "Le projet a-t-il fait l'objet d'un dépôt de brevet ?"</p>
+              <div className="px-6 py-4 border-t border-[#E5E0D8] space-y-2">
+                <p className="text-[#6B7280] text-xs">Exemple : "Avez-vous reçu des subventions publiques ?" ou "Le projet a-t-il fait l'objet d'un dépôt de brevet ?"</p>
                 <div className="flex gap-3">
                   <input
                     value={newQuestion}
                     onChange={e => setNewQuestion(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && addQuestion()}
                     placeholder="Ajouter une question pour le copilote…"
-                    className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/25 text-sm outline-none focus:border-[#00b4d8]/50"
+                    className="flex-1 bg-white border border-[#E5E0D8] rounded-xl px-4 py-2.5 text-[#111827] placeholder-[#9CA3AF] text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                   />
                   <button onClick={addQuestion}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-medium transition-colors">
+                    className="flex items-center gap-2 px-4 py-2.5 bg-[#F25C19] hover:bg-[#D84A10] text-[#111827] rounded-xl text-sm font-medium transition-colors">
                     <Plus size={16} /> Ajouter
                   </button>
                 </div>
@@ -1484,11 +1614,11 @@ function DossierView({ navigate, client, onBack }) {
           <div className="space-y-6">
 
             {/* ── En-tête du rapport ── */}
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center justify-between">
                 <div>
-                  <span className="text-white font-semibold text-base">Rapport de cohérence CIR</span>
-                  <p className="text-white/40 text-xs mt-0.5">
+                  <span className="text-[#111827] font-semibold text-base">Rapport de cohérence CIR</span>
+                  <p className="text-[#6B7280] text-xs mt-0.5">
                     {ficheContexte
                       ? `Projet : ${ficheContexte.Projet || ficheContexte.projet || '—'}  ·  Période : ${ficheContexte.Période || ficheContexte.periode || '—'}`
                       : 'Fiche de contexte non renseignée'}
@@ -1496,22 +1626,80 @@ function DossierView({ navigate, client, onBack }) {
                   </p>
                 </div>
                 <button onClick={downloadPDF}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-[#00b4d8]/20">
+                  className="flex items-center gap-2 px-4 py-2 bg-[#F25C19] hover:bg-[#D84A10] text-[#111827] rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-[#F25C19]/20">
                   <Download size={15} /> Télécharger PDF
                 </button>
+              </div>
+
+              {/* ── Envoi e-mail ── */}
+              <div className="px-6 py-4 border-b border-[#E5E0D8] bg-[#F6F3EE]">
+                <p className="text-[#6B7280] text-xs font-semibold uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                  <Mail size={12} /> Envoyer le rapport par e-mail
+                </p>
+                <div className="flex gap-2 items-center">
+                  <input
+                    type="email"
+                    value={emailTo}
+                    onChange={e => { setEmailTo(e.target.value); setEmailStatus(null) }}
+                    placeholder="consultant@leyton.com"
+                    className="flex-1 bg-white border border-[#E5E0D8] rounded-xl px-4 py-2 text-[#111827] text-sm placeholder-[#9CA3AF] outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!emailTo.trim()) return
+                      const alertesOuvertes = alerts.filter(a => a.status === 'open')
+                      const statut = alertesOuvertes.length > 0 ? 'Anomalies détectées' : 'Cohérent'
+                      const projetNom = ficheContexte?.Projet || ficheContexte?.projet || 'Non précisé'
+                      const periode   = ficheContexte?.Période || ficheContexte?.periode || 'Non précisée'
+                      const sujet = encodeURIComponent(`Rapport CIR — ${client.prenom} ${client.nom} — ${projetNom}`)
+                      const corps = encodeURIComponent(
+`Bonjour,
+
+Veuillez trouver ci-dessous le résumé du rapport de cohérence CIR généré le ${new Date().toLocaleString('fr-FR')}.
+
+Client : ${client.prenom} ${client.nom}
+Projet : ${projetNom}
+Période : ${periode}
+Documents déposés : ${documents.length}
+Alertes détectées : ${alertesOuvertes.length}
+Statut global : ${statut}
+
+Ce rapport est un outil d'aide à la décision. La décision finale reste humaine.
+
+Cordialement,
+CIR Intelligence · LEYTON`
+                      )
+                      window.location.href = `mailto:${emailTo.trim()}?subject=${sujet}&body=${corps}`
+                      setEmailStatus('success')
+                    }}
+                    disabled={!emailTo.trim()}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#111827] hover:bg-[#1f2937] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors shrink-0"
+                  >
+                    <Send size={14} /> Envoyer
+                  </button>
+                </div>
+                {emailStatus === 'success' && (
+                  <div className="mt-2 flex items-center gap-2 text-[#15803d] text-xs font-medium">
+                    <CheckCircle size={13} />
+                    Client mail ouvert — vérifiez votre messagerie et envoyez.
+                  </div>
+                )}
+                <p className="text-[#9CA3AF] text-xs mt-2">
+                  Ouvre votre client e-mail (Outlook, Gmail…) avec le rapport pré-rempli.
+                </p>
               </div>
 
               {/* ── KPIs ── */}
               <div className="px-6 pt-5 grid grid-cols-4 gap-3">
                 {[
-                  { label: 'Total déposés',      value: documents.length,  color: 'text-white',       bg: 'bg-white/5 border-white/10' },
-                  { label: 'Cas 1 — type connu', value: cas1Docs.length,   color: 'text-green-400',   bg: 'bg-green-500/8 border-green-500/20' },
-                  { label: 'Cas 2 — inconnu',    value: cas2Docs.length,   color: 'text-yellow-400',  bg: 'bg-yellow-500/8 border-yellow-500/20' },
-                  { label: 'Cas 3 — non lisible',value: cas3Docs.length,   color: 'text-red-400',     bg: 'bg-red-500/8 border-red-500/20' },
+                  { label: 'Total déposés',      value: documents.length,  color: 'text-[#111827]',   bg: 'bg-white border-[#E5E0D8]' },
+                  { label: 'Cas 1 — type connu', value: cas1Docs.length,   color: 'text-[#15803d]',   bg: 'bg-green-500/8 border-green-500/20' },
+                  { label: 'Cas 2 — inconnu',    value: cas2Docs.length,   color: 'text-[#b45309]',  bg: 'bg-yellow-500/8 border-yellow-500/20' },
+                  { label: 'Cas 3 — non lisible',value: cas3Docs.length,   color: 'text-[#b91c1c]',     bg: 'bg-[#fdecec] border-[#b91c1c]/20' },
                 ].map(s => (
                   <div key={s.label} className={`rounded-xl px-4 py-3 text-center border ${s.bg}`}>
                     <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
-                    <p className="text-white/40 text-xs mt-1 leading-tight">{s.label}</p>
+                    <p className="text-[#6B7280] text-xs mt-1 leading-tight">{s.label}</p>
                   </div>
                 ))}
               </div>
@@ -1521,12 +1709,12 @@ function DossierView({ navigate, client, onBack }) {
                 {/* ══ A — BILAN DES DÉPÔTS (Cas 1 / 2 / 3) ══ */}
                 <section>
                   <div className="flex items-center gap-2 mb-4">
-                    <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">A</span>
-                    <h3 className="text-white font-semibold text-sm">Bilan des dépôts</h3>
+                    <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">A</span>
+                    <h3 className="text-[#111827] font-semibold text-sm">Bilan des dépôts</h3>
                   </div>
                   {/* Synthèse rédigée */}
-                  <div className="bg-white/4 border border-white/10 rounded-xl px-5 py-4 space-y-3">
-                    <p className="text-white/70 text-sm leading-relaxed">
+                  <div className="bg-white border border-[#E5E0D8] rounded-xl px-5 py-4 space-y-3">
+                    <p className="text-[#111827] text-sm leading-relaxed">
                       {documents.length === 0
                         ? 'Aucun document déposé dans ce dossier.'
                         : (() => {
@@ -1545,15 +1733,15 @@ function DossierView({ navigate, client, onBack }) {
                     {/* Lignes colorées par cas */}
                     <div className="space-y-2 pt-1">
                       {[
-                        { cas: 'Cas 1', docs: cas1Docs, color: 'text-green-400', border: 'border-green-500/20', bg: 'bg-green-500/5', desc: 'Extraction réussie, type reconnu' },
-                        { cas: 'Cas 2', docs: cas2Docs, color: 'text-yellow-400', border: 'border-yellow-500/20', bg: 'bg-yellow-500/5', desc: 'Extraction réussie, type non reconnu' },
-                        { cas: 'Cas 3', docs: cas3Docs, color: 'text-red-400', border: 'border-red-500/20', bg: 'bg-red-500/5', desc: 'Non lisible ou extraction échouée' },
+                        { cas: 'Cas 1', docs: cas1Docs, color: 'text-[#15803d]', border: 'border-green-500/20', bg: 'bg-green-500/5', desc: 'Extraction réussie, type reconnu' },
+                        { cas: 'Cas 2', docs: cas2Docs, color: 'text-[#b45309]', border: 'border-yellow-500/20', bg: 'bg-[#fffbeb]', desc: 'Extraction réussie, type non reconnu' },
+                        { cas: 'Cas 3', docs: cas3Docs, color: 'text-[#b91c1c]', border: 'border-[#b91c1c]/20', bg: 'bg-red-500/5', desc: 'Non lisible ou extraction échouée' },
                       ].filter(r => r.docs.length > 0).map(r => (
                         <div key={r.cas} className={`flex items-start gap-3 rounded-lg border ${r.border} ${r.bg} px-4 py-2.5`}>
                           <span className={`text-xs font-bold shrink-0 mt-0.5 w-10 ${r.color}`}>{r.cas}</span>
                           <div className="flex-1 min-w-0">
                             <span className={`text-xs font-semibold ${r.color}`}>{r.desc}</span>
-                            <span className="text-white/35 text-xs ml-2">— {r.docs.map(d => d.name).join(', ')}</span>
+                            <span className="text-[#9CA3AF] text-xs ml-2">— {r.docs.map(d => d.name).join(', ')}</span>
                           </div>
                           <span className={`text-sm font-bold shrink-0 ${r.color}`}>{r.docs.length}</span>
                         </div>
@@ -1565,12 +1753,12 @@ function DossierView({ navigate, client, onBack }) {
                 {/* ══ B — SYNTHÈSE DES INFORMATIONS EXTRAITES (Cas 1 & 2) ══ */}
                 <section>
                   <div className="flex items-center gap-2 mb-4">
-                    <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">B</span>
-                    <h3 className="text-white font-semibold text-sm">Synthèse des informations extraites</h3>
-                    <span className="text-white/30 text-xs">(Cas 1 & 2)</span>
+                    <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">B</span>
+                    <h3 className="text-[#111827] font-semibold text-sm">Synthèse des informations extraites</h3>
+                    <span className="text-[#9CA3AF] text-xs">(Cas 1 & 2)</span>
                   </div>
                   {exploitables.length === 0 ? (
-                    <p className="text-white/30 text-sm italic px-1">Aucun document exploitable dans ce dossier.</p>
+                    <p className="text-[#9CA3AF] text-sm italic px-1">Aucun document exploitable dans ce dossier.</p>
                   ) : (
                     <div className="space-y-3">
                       {exploitables.map((d, i) => {
@@ -1588,33 +1776,33 @@ function DossierView({ navigate, client, onBack }) {
                         }
                         const synthese = buildSynthese()
                         return (
-                          <div key={i} className={`rounded-xl border overflow-hidden ${isCas2 ? 'border-yellow-500/20' : 'border-white/10'}`}>
-                            <div className={`flex items-center justify-between px-4 py-2.5 ${isCas2 ? 'bg-yellow-500/8' : 'bg-white/5'}`}>
+                          <div key={i} className={`rounded-xl border overflow-hidden ${isCas2 ? 'border-yellow-500/20' : 'border-[#E5E0D8]'}`}>
+                            <div className={`flex items-center justify-between px-4 py-2.5 ${isCas2 ? 'bg-yellow-500/8' : 'bg-white'}`}>
                               <div className="flex items-center gap-2 min-w-0">
-                                <FileText size={13} className={`${isCas2 ? 'text-yellow-400' : 'text-green-400'} shrink-0`} />
-                                <span className="text-white font-semibold text-sm truncate">{d.name}</span>
+                                <FileText size={13} className={`${isCas2 ? 'text-[#b45309]' : 'text-[#15803d]'} shrink-0`} />
+                                <span className="text-[#111827] font-semibold text-sm truncate">{d.name}</span>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 ml-3">
                                 {d.score > 0 && (
-                                  <span className={`text-xs font-medium ${d.score >= 80 ? 'text-green-400' : d.score >= 60 ? 'text-yellow-400' : 'text-red-400'}`}>
+                                  <span className={`text-xs font-medium ${d.score >= 80 ? 'text-[#15803d]' : d.score >= 60 ? 'text-[#b45309]' : 'text-[#b91c1c]'}`}>
                                     {d.score}%
                                   </span>
                                 )}
-                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isCas2 ? 'bg-yellow-500/15 text-yellow-400' : 'bg-green-500/15 text-green-400'}`}>
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isCas2 ? 'bg-[#fffbeb] text-[#b45309]' : 'bg-[#f0fdf4] text-[#15803d]'}`}>
                                   {isCas2 ? 'Type inconnu' : d.type}
                                 </span>
                               </div>
                             </div>
                             <div className="px-4 py-3 space-y-1.5">
                               {synthese ? (
-                                <p className="text-white/65 text-sm leading-relaxed">{synthese}</p>
+                                <p className="text-[#374151] text-sm leading-relaxed">{synthese}</p>
                               ) : (
-                                <p className="text-white/25 text-xs italic">Aucune information structurée extraite.</p>
+                                <p className="text-[#9CA3AF] text-xs italic">Aucune information structurée extraite.</p>
                               )}
                               {d.anomalie && (
                                 <div className="flex items-start gap-2 bg-yellow-500/8 border border-yellow-500/20 rounded-lg px-3 py-2 mt-1">
-                                  <AlertTriangle size={12} className="text-yellow-400 shrink-0 mt-0.5" />
-                                  <span className="text-yellow-400/90 text-xs">{d.anomalie}</span>
+                                  <AlertTriangle size={12} className="text-[#b45309] shrink-0 mt-0.5" />
+                                  <span className="text-[#b45309]/90 text-xs">{d.anomalie}</span>
                                 </div>
                               )}
                             </div>
@@ -1628,16 +1816,16 @@ function DossierView({ navigate, client, onBack }) {
                 {/* ══ C — CARTE DES PREUVES RELIÉES ══ */}
                 <section>
                   <div className="flex items-center gap-2 mb-4">
-                    <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">C</span>
-                    <h3 className="text-white font-semibold text-sm">Carte des preuves reliées</h3>
+                    <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">C</span>
+                    <h3 className="text-[#111827] font-semibold text-sm">Carte des preuves reliées</h3>
                   </div>
                   {!jumeau?.noeuds?.length ? (
-                    <p className="text-white/30 text-sm italic px-1">Lancez la vérification de cohérence pour établir la carte des preuves.</p>
+                    <p className="text-[#9CA3AF] text-sm italic px-1">Lancez la vérification de cohérence pour établir la carte des preuves.</p>
                   ) : (
                     <div className="space-y-3">
                       {/* Synthèse narrative du réseau */}
-                      <div className="bg-[#00b4d8]/5 border border-[#00b4d8]/15 rounded-xl px-5 py-4">
-                        <p className="text-white/65 text-sm leading-relaxed">
+                      <div className="bg-[#F25C19]/5 border border-[#F25C19]/15 rounded-xl px-5 py-4">
+                        <p className="text-[#374151] text-sm leading-relaxed">
                           {(() => {
                             const nbNoeuds = jumeau.noeuds.filter(n => n.type !== 'projet').length
                             const nbLiens  = jumeau.liens?.filter(l => l.lateral && l.label).length ?? 0
@@ -1662,16 +1850,16 @@ function DossierView({ navigate, client, onBack }) {
                       {Object.keys(liensParCategorie).length > 0 && (
                         <div className="space-y-2">
                           {Object.entries(liensParCategorie).map(([cat, liens]) => (
-                            <div key={cat} className="bg-white/3 border border-white/8 rounded-xl px-4 py-3">
-                              <p className="text-[#00b4d8] text-xs font-semibold uppercase tracking-wide mb-2">{cat}</p>
-                              <p className="text-white/55 text-sm leading-relaxed">
+                            <div key={cat} className="bg-[#F6F3EE] border border-[#E5E0D8] rounded-xl px-4 py-3">
+                              <p className="text-[#F25C19] text-xs font-semibold uppercase tracking-wide mb-2">{cat}</p>
+                              <p className="text-[#374151] text-sm leading-relaxed">
                                 {liens.map((l, i) => (
                                   <span key={i}>
                                     {i > 0 && ' · '}
-                                    <span className="text-white/75 font-medium">{l.from}</span>
-                                    <span className="text-[#00b4d8]"> → </span>
-                                    <span className="text-white/75 font-medium">{l.to}</span>
-                                    <span className="text-white/35"> ({l.label})</span>
+                                    <span className="text-[#111827] font-medium">{l.from}</span>
+                                    <span className="text-[#F25C19]"> → </span>
+                                    <span className="text-[#111827] font-medium">{l.to}</span>
+                                    <span className="text-[#9CA3AF]"> ({l.label})</span>
                                   </span>
                                 ))}
                               </p>
@@ -1686,16 +1874,16 @@ function DossierView({ navigate, client, onBack }) {
                 {/* ══ D — COHÉRENCE CIR / POINTS DE VIGILANCE / GRILLE DE CONTRÔLE ══ */}
                 <section>
                   <div className="flex items-center gap-2 mb-4">
-                    <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">D</span>
-                    <h3 className="text-white font-semibold text-sm">Cohérence CIR · Points de vigilance · Grille de contrôle</h3>
+                    <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">D</span>
+                    <h3 className="text-[#111827] font-semibold text-sm">Cohérence CIR · Points de vigilance · Grille de contrôle</h3>
                   </div>
                   {alerts.length === 0 && cas3Docs.length === 0 && documents.length === 0 ? (
-                    <p className="text-white/30 text-sm italic px-1">Lancez la vérification depuis l'onglet Documents pour voir les résultats.</p>
+                    <p className="text-[#9CA3AF] text-sm italic px-1">Lancez la vérification depuis l'onglet Documents pour voir les résultats.</p>
                   ) : (
                     <div className="space-y-4">
                       {/* Synthèse narrative des résultats */}
-                      <div className="bg-white/4 border border-white/10 rounded-xl px-5 py-4">
-                        <p className="text-white/65 text-sm leading-relaxed">
+                      <div className="bg-white border border-[#E5E0D8] rounded-xl px-5 py-4">
+                        <p className="text-[#374151] text-sm leading-relaxed">
                           {(() => {
                             const nbRegles = rules.filter(r => r.active).length
                             const nbOk = reglesVerifiees.length
@@ -1720,22 +1908,22 @@ function DossierView({ navigate, client, onBack }) {
                       {/* Points de vigilance (anomalies détectées) */}
                       {reglesAnomalies.length > 0 && (
                         <div className="rounded-xl border border-red-500/15 overflow-hidden">
-                          <div className="bg-red-500/8 px-4 py-2.5 flex items-center gap-2">
-                            <AlertTriangle size={12} className="text-red-400" />
-                            <span className="text-red-400 text-xs font-semibold uppercase tracking-wide">Points de vigilance</span>
+                          <div className="bg-[#fdecec] px-4 py-2.5 flex items-center gap-2">
+                            <AlertTriangle size={12} className="text-[#b91c1c]" />
+                            <span className="text-[#b91c1c] text-xs font-semibold uppercase tracking-wide">Points de vigilance</span>
                           </div>
-                          <div className="divide-y divide-white/5 px-4">
+                          <div className="divide-y divide-[#E5E0D8] px-4">
                             {reglesAnomalies.map((a, i) => (
                               <div key={i} className="py-3">
                                 <div className="flex items-center gap-2 mb-1">
-                                  <span className={`text-xs font-bold ${a.severity === 'high' ? 'text-red-400' : 'text-yellow-400'}`}>
+                                  <span className={`text-xs font-bold ${a.severity === 'high' ? 'text-[#b91c1c]' : 'text-[#b45309]'}`}>
                                     {a.severity === 'high' ? '✕ Critique' : '⚠ Moyen'}
                                   </span>
-                                  <span className="text-white/70 text-sm font-medium">{a.regle || a.rule}</span>
+                                  <span className="text-[#111827] text-sm font-medium">{a.regle || a.rule}</span>
                                 </div>
-                                <p className="text-white/55 text-sm leading-relaxed">{a.description}</p>
+                                <p className="text-[#374151] text-sm leading-relaxed">{a.description}</p>
                                 {a.sources?.length > 0 && (
-                                  <p className="text-white/25 text-xs mt-1">Sources : {a.sources.join(', ')}</p>
+                                  <p className="text-[#9CA3AF] text-xs mt-1">Sources : {a.sources.join(', ')}</p>
                                 )}
                               </div>
                             ))}
@@ -1747,11 +1935,11 @@ function DossierView({ navigate, client, onBack }) {
                       {reglesVerifiees.length > 0 && (
                         <div className="rounded-xl border border-green-500/10 overflow-hidden">
                           <div className="bg-green-500/5 px-4 py-2.5 flex items-center gap-2">
-                            <CheckCircle size={12} className="text-green-400" />
-                            <span className="text-green-400 text-xs font-semibold uppercase tracking-wide">Règles cohérentes ({reglesVerifiees.length})</span>
+                            <CheckCircle size={12} className="text-[#15803d]" />
+                            <span className="text-[#15803d] text-xs font-semibold uppercase tracking-wide">Règles cohérentes ({reglesVerifiees.length})</span>
                           </div>
                           <div className="px-4 py-3">
-                            <p className="text-white/50 text-sm leading-relaxed">
+                            <p className="text-[#6B7280] text-sm leading-relaxed">
                               {reglesVerifiees.map(r => r.label).join(' · ')}
                             </p>
                           </div>
@@ -1761,8 +1949,8 @@ function DossierView({ navigate, client, onBack }) {
                       {/* Avertissement Cas 3 */}
                       {cas3Docs.length > 0 && (
                         <div className="bg-orange-500/5 border border-orange-500/15 rounded-xl px-4 py-3 flex items-start gap-2">
-                          <AlertTriangle size={13} className="text-orange-400 shrink-0 mt-0.5" />
-                          <p className="text-orange-400/80 text-sm leading-relaxed">
+                          <AlertTriangle size={13} className="text-[#F25C19] shrink-0 mt-0.5" />
+                          <p className="text-[#F25C19]/80 text-sm leading-relaxed">
                             {cas3Docs.length} fichier{cas3Docs.length > 1 ? 's' : ''} non lisible{cas3Docs.length > 1 ? 's' : ''} exclu{cas3Docs.length > 1 ? 's' : ''} ({cas3Docs.map(d => d.name).join(', ')}) — certaines règles CIR ne peuvent pas être vérifiées complètement tant que ces documents ne sont pas fournis en version lisible.
                           </p>
                         </div>
@@ -1799,13 +1987,13 @@ function DossierView({ navigate, client, onBack }) {
                   return (
                     <section>
                       <div className="flex items-center gap-2 mb-4">
-                        <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">E</span>
-                        <h3 className="text-white font-semibold text-sm">Déclarations Copilot</h3>
-                        <span className="text-white/25 text-xs">Confirmées le {ficheContexte._confirmedAt}</span>
+                        <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">E</span>
+                        <h3 className="text-[#111827] font-semibold text-sm">Déclarations Copilot</h3>
+                        <span className="text-[#9CA3AF] text-xs">Confirmées le {ficheContexte._confirmedAt}</span>
                       </div>
                       {/* Synthèse narrative */}
-                      <div className="bg-[#00b4d8]/5 border border-[#00b4d8]/15 rounded-xl px-5 py-4 mb-3">
-                        <p className="text-white/65 text-sm leading-relaxed">
+                      <div className="bg-[#F25C19]/5 border border-[#F25C19]/15 rounded-xl px-5 py-4 mb-3">
+                        <p className="text-[#374151] text-sm leading-relaxed">
                           {(() => {
                             const projetDecl = ficheContexte.Projet || ficheContexte.projet || 'non précisé'
                             const periodeDecl = ficheContexte.Période || ficheContexte.periode || 'non précisée'
@@ -1820,24 +2008,24 @@ function DossierView({ navigate, client, onBack }) {
                           })()}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-white/10 overflow-hidden">
-                        <div className="grid grid-cols-[1fr_1fr_160px] bg-white/5 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white/30">
+                      <div className="rounded-xl border border-[#E5E0D8] overflow-hidden">
+                        <div className="grid grid-cols-[1fr_1fr_160px] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[#111827]/30">
                           <span>Champ déclaré</span><span>Valeur</span><span>Cohérence</span>
                         </div>
                         {entries.map(([k, v], i) => {
                           const { label, ok } = checkCoherence(k, v)
                           return (
-                            <div key={k} className={`grid grid-cols-[1fr_1fr_160px] px-4 py-2.5 border-t border-white/5 items-center gap-2 ${i % 2 === 0 ? '' : 'bg-white/[0.015]'}`}>
-                              <span className="text-white/50 text-sm capitalize">{k}</span>
-                              <span className="text-white/75 text-sm font-medium truncate">{String(v)}</span>
-                              <span className={`text-xs font-semibold ${ok === true ? 'text-green-400' : ok === false ? 'text-yellow-400' : 'text-white/30'}`}>
+                            <div key={k} className={`grid grid-cols-[1fr_1fr_160px] px-4 py-2.5 border-t border-[#E5E0D8] items-center gap-2 ${i % 2 === 0 ? 'bg-white' : 'bg-[#F6F3EE]'}`}>
+                              <span className="text-[#6B7280] text-sm capitalize">{k}</span>
+                              <span className="text-[#374151] text-sm font-medium truncate">{String(v)}</span>
+                              <span className={`text-xs font-semibold ${ok === true ? 'text-[#15803d]' : ok === false ? 'text-[#b45309]' : 'text-[#9CA3AF]'}`}>
                                 {ok === true ? '✓ ' : ok === false ? '⚠ ' : ''}{label}
                               </span>
                             </div>
                           )
                         })}
                       </div>
-                      <p className="text-white/20 text-xs mt-2 px-1">Vérification indicative — validation manuelle recommandée pour chaque champ.</p>
+                      <p className="text-[#9CA3AF] text-xs mt-2 px-1">Vérification indicative — validation manuelle recommandée pour chaque champ.</p>
                     </section>
                   )
                 })()}
@@ -1846,36 +2034,41 @@ function DossierView({ navigate, client, onBack }) {
             </div>
 
             {/* ── Grille de contrôle (intégrée dans la partie D) ── */}
-            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-[#00b4d8] flex items-center justify-center text-white text-[10px] font-bold shrink-0">D</span>
-                <span className="text-white font-semibold">Grille de contrôle</span>
-                <span className="text-white/40 text-xs ml-1">— partie D, à remplir par le consultant</span>
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#E5E0D8] flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#F25C19] flex items-center justify-center text-[#111827] text-[10px] font-bold shrink-0">D</span>
+                <span className="text-[#111827] font-semibold">Grille de contrôle</span>
+                <span className="text-[#6B7280] text-xs ml-1">— partie D, à remplir par le consultant</span>
               </div>
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-[#E5E0D8]">
                 {rules.filter(r => r.active).map(r => {
-                  const alerteLiee = alerts.find(a => (a.regle || a.rule) === r.label)
-                  const autoStatus = alerteLiee
-                    ? (alerteLiee.status === 'resolved' ? 'Résolu' : 'Anomalie')
-                    : (grilleStatus[r.id] || '—')
+                  const alerteLiee = alerts.find(a => (a.regle || a.rule) === r.label && a.status === 'open')
+                  const statusActuel = grilleStatus[r.id] || '—'
                   return (
                     <div key={r.id} className="px-6 py-3.5 flex items-center gap-4">
-                      <span className="text-white/70 text-sm flex-1">{r.label}</span>
+                      <div className="flex-1 flex items-center gap-2 min-w-0">
+                        <span className="text-[#111827] text-sm">{r.label}</span>
+                        {alerteLiee && !grilleStatus[r.id] && (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-[#fdecec] text-[#b91c1c] font-medium shrink-0">
+                            {alerteLiee.severity === 'high' ? '⚠ Alerte critique' : '⚠ À vérifier'}
+                          </span>
+                        )}
+                      </div>
                       <select
-                        value={grilleStatus[r.id] || autoStatus}
+                        value={statusActuel}
                         onChange={e => setGrilleRow(r.id, 'status', e.target.value)}
-                        className={`bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm outline-none cursor-pointer
-                          ${(grilleStatus[r.id] || autoStatus) === 'Validé' || (grilleStatus[r.id] || autoStatus) === 'Résolu' ? 'text-green-400'
-                            : (grilleStatus[r.id] || autoStatus) === 'Anomalie' ? 'text-red-400'
-                            : (grilleStatus[r.id] || autoStatus) === 'À vérifier' ? 'text-yellow-400'
-                            : 'text-white/40'}`}>
-                        {GRILLE_OPTIONS.map(o => <option key={o} value={o} className="bg-[#0d1b2a]">{o}</option>)}
+                        className={`bg-white border border-[#E5E0D8] rounded-lg px-3 py-1.5 text-sm outline-none cursor-pointer
+                          ${statusActuel === 'Validé' || statusActuel === 'Résolu' ? 'text-[#15803d]'
+                            : statusActuel === 'Anomalie' ? 'text-[#b91c1c]'
+                            : statusActuel === 'À vérifier' ? 'text-[#b45309]'
+                            : 'text-[#6B7280]'}`}>
+                        {GRILLE_OPTIONS.map(o => <option key={o} value={o} className="bg-[#F6F3EE]">{o}</option>)}
                       </select>
                       <input
                         value={grilleNotes[r.id] || ''}
                         onChange={e => setGrilleRow(r.id, 'note', e.target.value)}
                         placeholder="Note du consultant…"
-                        className="w-56 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-white placeholder-white/20 text-sm outline-none focus:border-[#00b4d8]/50"
+                        className="w-56 bg-white border border-[#E5E0D8] rounded-lg px-3 py-1.5 text-[#111827] placeholder-[#9CA3AF] text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                       />
                     </div>
                   )
@@ -1883,23 +2076,23 @@ function DossierView({ navigate, client, onBack }) {
 
                 {/* Lignes libres ajoutées par le consultant */}
                 {grilleExtra.map((row, i) => (
-                  <div key={row.id} className="px-6 py-3.5 flex items-center gap-4 bg-[#00b4d8]/3">
-                    <span className="text-[#00b4d8]/70 text-sm flex-1 italic">{row.label}</span>
+                  <div key={row.id} className="px-6 py-3.5 flex items-center gap-4 bg-[#F25C19]/3">
+                    <span className="text-[#F25C19]/70 text-sm flex-1 italic">{row.label}</span>
                     <select
                       value={row.status || '—'}
                       onChange={e => setGrilleExtra(prev => prev.map((r, idx) => idx === i ? { ...r, status: e.target.value } : r))}
-                      className={`bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm outline-none cursor-pointer
-                        ${row.status === 'Validé' ? 'text-green-400' : row.status === 'Anomalie' ? 'text-red-400' : row.status === 'À vérifier' ? 'text-yellow-400' : 'text-white/40'}`}>
-                      {GRILLE_OPTIONS.map(o => <option key={o} value={o} className="bg-[#0d1b2a]">{o}</option>)}
+                      className={`bg-white border border-[#E5E0D8] rounded-lg px-3 py-1.5 text-sm outline-none cursor-pointer
+                        ${row.status === 'Validé' ? 'text-[#15803d]' : row.status === 'Anomalie' ? 'text-[#b91c1c]' : row.status === 'À vérifier' ? 'text-[#b45309]' : 'text-[#6B7280]'}`}>
+                      {GRILLE_OPTIONS.map(o => <option key={o} value={o} className="bg-[#F6F3EE]">{o}</option>)}
                     </select>
                     <input
                       value={row.note || ''}
                       onChange={e => setGrilleExtra(prev => prev.map((r, idx) => idx === i ? { ...r, note: e.target.value } : r))}
                       placeholder="Note…"
-                      className="w-56 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-white placeholder-white/20 text-sm outline-none focus:border-[#00b4d8]/50"
+                      className="w-56 bg-white border border-[#E5E0D8] rounded-lg px-3 py-1.5 text-[#111827] placeholder-white/20 text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                     />
                     <button onClick={() => setGrilleExtra(prev => prev.filter((_, idx) => idx !== i))}
-                      className="text-white/20 hover:text-red-400 transition-colors">
+                      className="text-[#9CA3AF] hover:text-[#b91c1c] transition-colors">
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -1907,7 +2100,7 @@ function DossierView({ navigate, client, onBack }) {
               </div>
 
               {/* Ajouter une ligne libre */}
-              <div className="px-6 py-4 border-t border-white/10 flex gap-3">
+              <div className="px-6 py-4 border-t border-[#E5E0D8] flex gap-3">
                 <input
                   value={newGrilleLabel}
                   onChange={e => setNewGrilleLabel(e.target.value)}
@@ -1918,7 +2111,7 @@ function DossierView({ navigate, client, onBack }) {
                     }
                   }}
                   placeholder="Ajouter une observation personnalisée…"
-                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-white/20 text-sm outline-none focus:border-[#00b4d8]/50"
+                  className="flex-1 bg-white border border-[#E5E0D8] rounded-xl px-4 py-2.5 text-[#111827] placeholder-white/20 text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19]"
                 />
                 <button
                   onClick={() => {
@@ -1926,7 +2119,7 @@ function DossierView({ navigate, client, onBack }) {
                     setGrilleExtra(prev => [...prev, { id: Date.now(), label: newGrilleLabel.trim(), status: '—', note: '' }])
                     setNewGrilleLabel('')
                   }}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-[#00b4d8] hover:bg-[#0096c7] text-white rounded-xl text-sm font-medium transition-colors">
+                  className="flex items-center gap-2 px-4 py-2.5 bg-[#F25C19] hover:bg-[#D84A10] text-[#111827] rounded-xl text-sm font-medium transition-colors">
                   <Plus size={15} /> Ajouter
                 </button>
               </div>
@@ -1941,64 +2134,64 @@ function DossierView({ navigate, client, onBack }) {
       {selectedDoc && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="flex-1 bg-black/40" onClick={() => setSelectedDoc(null)} />
-          <div className="w-[420px] bg-[#0d1b2a] border-l border-white/10 h-full overflow-y-auto flex flex-col">
-            <div className="flex items-start justify-between px-6 py-5 border-b border-white/10 sticky top-0 bg-[#0d1b2a] z-10">
+          <div className="w-[420px] bg-[#F6F3EE] border-l border-[#E5E0D8] h-full overflow-y-auto flex flex-col">
+            <div className="flex items-start justify-between px-6 py-5 border-b border-[#E5E0D8] sticky top-0 bg-[#F6F3EE] z-10">
               <div className="flex-1 min-w-0 mr-4">
                 <div className="flex items-center gap-2 mb-1">
-                  <FileText size={16} className="text-[#00b4d8] shrink-0" />
-                  <p className="text-white font-semibold text-sm truncate">{selectedDoc.name}</p>
+                  <FileText size={16} className="text-[#F25C19] shrink-0" />
+                  <p className="text-[#111827] font-semibold text-sm truncate">{selectedDoc.name}</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs bg-[#00b4d8]/15 text-[#00b4d8] px-2 py-0.5 rounded-full font-medium">{selectedDoc.type || 'Type inconnu'}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${(selectedDoc.status === 'ok' || selectedDoc.status === 'analysé') ? 'bg-green-500/15 text-green-400' : 'bg-yellow-500/15 text-yellow-400'}`}>
+                  <span className="text-xs bg-[#F25C19]/15 text-[#F25C19] px-2 py-0.5 rounded-full font-medium">{selectedDoc.type || 'Type inconnu'}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${(selectedDoc.status === 'ok' || selectedDoc.status === 'analysé') ? 'bg-[#f0fdf4] text-[#15803d]' : 'bg-[#fffbeb] text-[#b45309]'}`}>
                     {(selectedDoc.status === 'ok' || selectedDoc.status === 'analysé') ? '● Contrôle passé' : '● À examiner'}
                   </span>
                 </div>
               </div>
-              <button onClick={() => setSelectedDoc(null)} className="text-white/30 hover:text-white transition-colors shrink-0">
+              <button onClick={() => setSelectedDoc(null)} className="text-[#9CA3AF] hover:text-white transition-colors shrink-0">
                 <X size={18} />
               </button>
             </div>
             <div className="px-6 py-5 space-y-5 flex-1">
               <div>
-                <p className="text-white/30 text-xs uppercase tracking-wide font-medium mb-2">Score de qualité</p>
+                <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium mb-2">Score de qualité</p>
                 <div className="flex items-center gap-3">
                   <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
                     <div className={`h-full rounded-full ${(selectedDoc.score ?? 0) >= 90 ? 'bg-green-400' : (selectedDoc.score ?? 0) >= 70 ? 'bg-yellow-400' : 'bg-red-400'}`}
                       style={{ width: `${selectedDoc.score ?? 0}%` }} />
                   </div>
-                  <span className={`text-sm font-bold ${(selectedDoc.score ?? 0) >= 90 ? 'text-green-400' : (selectedDoc.score ?? 0) >= 70 ? 'text-yellow-400' : 'text-red-400'}`}>
+                  <span className={`text-sm font-bold ${(selectedDoc.score ?? 0) >= 90 ? 'text-[#15803d]' : (selectedDoc.score ?? 0) >= 70 ? 'text-[#b45309]' : 'text-[#b91c1c]'}`}>
                     {selectedDoc.score ?? 0}%
                   </span>
                 </div>
               </div>
               <div>
-                <p className="text-white/30 text-xs uppercase tracking-wide font-medium mb-2">Informations générales</p>
-                <div className="bg-white/5 border border-white/10 rounded-xl divide-y divide-white/5">
-                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-white/40">Fichier</span><span className="text-white/80 font-medium truncate max-w-[220px]">{selectedDoc.name}</span></div>
-                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-white/40">Type</span><span className="text-white/80 font-medium">{selectedDoc.type || 'Type inconnu'}</span></div>
-                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-white/40">Taille</span><span className="text-white/80 font-medium">{selectedDoc.size || '—'}</span></div>
-                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-white/40">Statut</span><span className="text-white/80 font-medium capitalize">{selectedDoc.status || '—'}</span></div>
+                <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium mb-2">Informations générales</p>
+                <div className="bg-white border border-[#E5E0D8] rounded-xl divide-y divide-[#E5E0D8]">
+                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-[#6B7280]">Fichier</span><span className="text-[#111827] font-medium truncate max-w-[220px]">{selectedDoc.name}</span></div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-[#6B7280]">Type</span><span className="text-[#111827] font-medium">{selectedDoc.type || 'Type inconnu'}</span></div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-[#6B7280]">Taille</span><span className="text-[#111827] font-medium">{selectedDoc.size || '—'}</span></div>
+                  <div className="flex justify-between px-4 py-2.5 text-sm"><span className="text-[#6B7280]">Statut</span><span className="text-[#111827] font-medium capitalize">{selectedDoc.status || '—'}</span></div>
                 </div>
               </div>
               {(selectedDoc.fields_summary || selectedDoc.fields) && (
                 <div>
-                  <p className="text-white/30 text-xs uppercase tracking-wide font-medium mb-2">Résumé extrait</p>
-                  <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3">
-                    <p className="text-white/70 text-sm leading-relaxed">{selectedDoc.fields_summary || selectedDoc.fields}</p>
+                  <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium mb-2">Résumé extrait</p>
+                  <div className="bg-white border border-[#E5E0D8] rounded-xl px-4 py-3">
+                    <p className="text-[#111827] text-sm leading-relaxed">{selectedDoc.fields_summary || selectedDoc.fields}</p>
                   </div>
                 </div>
               )}
               {selectedDoc.entites && Object.values(selectedDoc.entites).some(v => v !== null && v !== undefined && v !== '') && (
                 <div>
-                  <p className="text-white/30 text-xs uppercase tracking-wide font-medium mb-2">Entités extraites</p>
-                  <div className="bg-white/5 border border-white/10 rounded-xl divide-y divide-white/5">
+                  <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium mb-2">Entités extraites</p>
+                  <div className="bg-white border border-[#E5E0D8] rounded-xl divide-y divide-[#E5E0D8]">
                     {Object.entries(selectedDoc.entites)
                       .filter(([, v]) => v !== null && v !== undefined && v !== '')
                       .map(([k, v]) => (
                         <div key={k} className="flex justify-between items-start px-4 py-2.5 gap-4">
-                          <span className="text-white/40 text-sm capitalize shrink-0">{k.replace(/_/g, ' ')}</span>
-                          <span className="text-white/80 text-sm font-medium text-right">{String(v)}</span>
+                          <span className="text-[#6B7280] text-sm capitalize shrink-0">{k.replace(/_/g, ' ')}</span>
+                          <span className="text-[#111827] text-sm font-medium text-right">{String(v)}</span>
                         </div>
                       ))}
                   </div>
@@ -2006,17 +2199,17 @@ function DossierView({ navigate, client, onBack }) {
               )}
               {selectedDoc.anomalie && (
                 <div>
-                  <p className="text-white/30 text-xs uppercase tracking-wide font-medium mb-2">Anomalie détectée</p>
+                  <p className="text-[#9CA3AF] text-xs uppercase tracking-wide font-medium mb-2">Anomalie détectée</p>
                   <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl px-4 py-3 flex items-start gap-3">
-                    <AlertTriangle size={15} className="text-yellow-400 mt-0.5 shrink-0" />
-                    <p className="text-yellow-400/90 text-sm leading-relaxed">{selectedDoc.anomalie}</p>
+                    <AlertTriangle size={15} className="text-[#b45309] mt-0.5 shrink-0" />
+                    <p className="text-[#b45309]/90 text-sm leading-relaxed">{selectedDoc.anomalie}</p>
                   </div>
                 </div>
               )}
               {selectedDoc.manualReview && (
-                <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 flex items-start gap-3">
-                  <Info size={15} className="text-white/40 mt-0.5 shrink-0" />
-                  <p className="text-white/50 text-sm">Image ou scan — vérification manuelle requise.</p>
+                <div className="bg-white border border-[#E5E0D8] rounded-xl px-4 py-3 flex items-start gap-3">
+                  <Info size={15} className="text-[#6B7280] mt-0.5 shrink-0" />
+                  <p className="text-[#6B7280] text-sm">Image ou scan — vérification manuelle requise.</p>
                 </div>
               )}
             </div>

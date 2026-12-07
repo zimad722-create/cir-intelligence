@@ -199,3 +199,15 @@ export function updateAlerteStatus(clientId, alerteId, status) {
   )
   saveDossier(clientId, dossier)
 }
+
+// ── Profil d'onboarding ───────────────────────────────────────────────────────
+
+export function getProfil(clientId) {
+  return getDossier(clientId).profil || null
+}
+
+export function saveProfil(clientId, profil) {
+  const dossier = getDossier(clientId)
+  dossier.profil = profil
+  saveDossier(clientId, dossier)
+}

@@ -181,8 +181,8 @@ export function buildReportData(client, documents, alertes, fiche, grilleStatus,
   const grilleData = [
     ...rules.filter(r => r.active).map(r => {
       const alerteLiee = alertes.find(a => (a.regle || a.rule) === r.label)
-      const autoStatus = alerteLiee ? (alerteLiee.status === 'resolved' ? 'Résolu' : 'Anomalie') : (grilleStatus[r.id] || '—')
-      return { regle: r.label, status: grilleStatus[r.id] || autoStatus, note: grilleNotes[r.id] || '' }
+      const statusConsultant = grilleStatus[r.id] || '—'
+      return { regle: r.label, status: statusConsultant, note: grilleNotes[r.id] || '', hasAlerte: !!alerteLiee }
     }),
     ...grilleExtra.map(g => ({ regle: g.label, status: g.status || '—', note: g.note || '' })),
   ]

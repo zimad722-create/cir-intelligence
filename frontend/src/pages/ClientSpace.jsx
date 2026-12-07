@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Upload, FileText, CheckCircle,
-  Clock, Send, Mic, Bell, AlertCircle, X, Loader2, LogOut, Image,
+  Clock, Send, Mic, Bell, AlertCircle, X, Loader2, LogOut, Image, MicOff,
+  Layers, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import {
   getCurrentClient,
@@ -20,16 +21,208 @@ import {
   addMessage,
   saveJumeau,
   saveAlertes,
+  getProfil,
 } from '../store'
 import { chatWithCopilot, extractFiche, extractDocumentsList } from '../services/groq'
 import { extractText, analyzeDocument } from '../services/fileAnalyzer'
 import { buildTwin, checkRules } from '../services/twinBuilder'
 import { getCustomQuestions } from '../store'
+import { useI18n } from '../i18n/I18nContext'
+import LangSwitch from '../components/LangSwitch'
+import { useVoice } from '../services/useVoice'
 
-const STEPS = ['Copilote', 'Dépôt des documents', 'Suivi']
+// ── Vagues documentaires ─────────────────────────────────────────────────────
+
+const VAGUES_DEFAULT = {
+  'tech-logiciel': [
+    {
+      id: 1,
+      label: 'Vague 1 — Projet & Période',
+      desc: 'Établit le périmètre R&D et la période de référence.',
+      color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]',
+      dot: 'bg-[#F25C19]',
+      docs: ['Fiche projet R&D', 'Spécifications techniques', 'Note de méthode / Architecture logicielle', 'Rapport technique'],
+    },
+    {
+      id: 2,
+      label: 'Vague 2 — Personnel & Temps',
+      desc: 'Justifie le temps passé par chaque membre de l\'équipe sur le projet.',
+      color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]',
+      dot: 'bg-[#b45309]',
+      docs: ['Fiche personnel (un par développeur / ingénieur)', 'Bulletins de paie (un par personne et par mois)', 'Relevés de temps (un par personne et par mois)'],
+    },
+    {
+      id: 3,
+      label: 'Vague 3 — Prestataires & Dépenses',
+      desc: 'Justifie les dépenses externalisées liées au projet.',
+      color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]',
+      dot: 'bg-[#15803d]',
+      docs: ['Contrat de sous-traitance (si applicable)', 'Factures correspondantes', 'Budget R&D détaillé'],
+    },
+  ],
+  'industrie-procedes': [
+    {
+      id: 1,
+      label: 'Vague 1 — Projet & Période',
+      desc: 'Établit le périmètre R&D et la période de référence.',
+      color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]',
+      dot: 'bg-[#F25C19]',
+      docs: ['Fiche projet R&D', 'Plans techniques / Cahiers de laboratoire', 'Note de méthode expérimentale', 'Rapport technique'],
+    },
+    {
+      id: 2,
+      label: 'Vague 2 — Personnel & Temps',
+      desc: 'Justifie le temps passé par chaque membre de l\'équipe sur le projet.',
+      color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]',
+      dot: 'bg-[#b45309]',
+      docs: ['Fiche personnel (un par ingénieur / technicien)', 'Bulletins de paie (un par personne et par mois)', 'Relevés de temps (un par personne et par mois)'],
+    },
+    {
+      id: 3,
+      label: 'Vague 3 — Prestataires & Dépenses',
+      desc: 'Justifie les dépenses externalisées liées au projet.',
+      color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]',
+      dot: 'bg-[#15803d]',
+      docs: ['Contrat de sous-traitance (si applicable)', 'Factures correspondantes', 'Budget R&D détaillé', 'Justificatifs d\'achat de matériaux / équipements'],
+    },
+  ],
+  'biotech-medtech': [
+    {
+      id: 1,
+      label: 'Vague 1 — Projet & Période',
+      desc: 'Établit le périmètre R&D et la période de référence.',
+      color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]',
+      dot: 'bg-[#F25C19]',
+      docs: ['Fiche projet R&D', 'Protocoles d\'essais / études précliniques ou cliniques', 'Publications scientifiques associées', 'Rapport technique'],
+    },
+    {
+      id: 2,
+      label: 'Vague 2 — Personnel & Temps',
+      desc: 'Justifie le temps passé par chaque membre de l\'équipe sur le projet.',
+      color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]',
+      dot: 'bg-[#b45309]',
+      docs: ['Fiche personnel (un par chercheur / technicien)', 'Bulletins de paie (un par personne et par mois)', 'Relevés de temps (un par personne et par mois)'],
+    },
+    {
+      id: 3,
+      label: 'Vague 3 — Prestataires & Dépenses',
+      desc: 'Justifie les dépenses externalisées liées au projet.',
+      color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]',
+      dot: 'bg-[#15803d]',
+      docs: ['Contrat de sous-traitance / CRO (si applicable)', 'Factures correspondantes', 'Budget R&D détaillé', 'Justificatif de brevet (si applicable)'],
+    },
+  ],
+  'ingenierie-conseil': [
+    {
+      id: 1,
+      label: 'Vague 1 — Projet & Période',
+      desc: 'Établit le périmètre R&D et la période de référence.',
+      color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]',
+      dot: 'bg-[#F25C19]',
+      docs: ['Fiche projet R&D', 'Rapports d\'étude / simulations', 'Note de méthode / cahier des charges technique', 'Rapport technique'],
+    },
+    {
+      id: 2,
+      label: 'Vague 2 — Personnel & Temps',
+      desc: 'Justifie le temps passé par chaque membre de l\'équipe sur le projet.',
+      color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]',
+      dot: 'bg-[#b45309]',
+      docs: ['Fiche personnel (un par ingénieur / consultant)', 'Bulletins de paie (un par personne et par mois)', 'Relevés de temps (un par personne et par mois)'],
+    },
+    {
+      id: 3,
+      label: 'Vague 3 — Prestataires & Dépenses',
+      desc: 'Justifie les dépenses externalisées liées au projet.',
+      color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]',
+      dot: 'bg-[#15803d]',
+      docs: ['Contrat de sous-traitance (si applicable)', 'Factures correspondantes', 'Budget R&D détaillé'],
+    },
+  ],
+}
+
+// Vagues génériques (si pas de profil ou secteur "autre")
+const VAGUES_GENERIQUE = [
+  {
+    id: 1,
+    label: 'Vague 1 — Projet & Période',
+    desc: 'Établit le périmètre R&D et la période de référence.',
+    color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]',
+    dot: 'bg-[#F25C19]',
+    docs: ['Fiche projet R&D', 'Note de méthode', 'Rapport technique'],
+  },
+  {
+    id: 2,
+    label: 'Vague 2 — Personnel & Temps',
+    desc: 'Justifie le temps passé par chaque membre de l\'équipe sur le projet.',
+    color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]',
+    dot: 'bg-[#b45309]',
+    docs: ['Fiche personnel (un par collaborateur)', 'Bulletins de paie (un par personne et par mois)', 'Relevés de temps (un par personne et par mois)'],
+  },
+  {
+    id: 3,
+    label: 'Vague 3 — Prestataires & Dépenses',
+    desc: 'Justifie les dépenses externalisées liées au projet.',
+    color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]',
+    dot: 'bg-[#15803d]',
+    docs: ['Contrat de sous-traitance (si applicable)', 'Factures correspondantes', 'Budget R&D détaillé'],
+  },
+]
+
+// Construit les vagues à partir de la liste docsRequis générée par le copilote
+function buildVaguesFromCopilote(docsRequis) {
+  if (!docsRequis || docsRequis.length === 0) return null
+  const v1 = [], v2 = [], v3 = []
+  docsRequis.forEach(doc => {
+    const d = doc.toLowerCase()
+    if (d.includes('fiche projet') || d.includes('rapport technique') || d.includes('note de méthode') || d.includes('spécification') || d.includes('protocole'))
+      v1.push(doc)
+    else if (d.includes('personnel') || d.includes('bulletin') || d.includes('paie') || d.includes('relevé') || d.includes('temps') || d.includes('fiche'))
+      v2.push(doc)
+    else
+      v3.push(doc)
+  })
+  return [
+    { id: 1, label: 'Vague 1 — Projet & Période', desc: 'Périmètre R&D et période de référence.', color: 'bg-[#FFF3ED] border-[#F25C19]/30 text-[#F25C19]', dot: 'bg-[#F25C19]', docs: v1.length > 0 ? v1 : ['Fiche projet R&D', 'Rapport technique'] },
+    { id: 2, label: 'Vague 2 — Personnel & Temps', desc: 'Justificatifs du temps passé par l\'équipe.', color: 'bg-[#fffbeb] border-[#b45309]/30 text-[#b45309]', dot: 'bg-[#b45309]', docs: v2.length > 0 ? v2 : ['Fiche personnel', 'Bulletins de paie', 'Relevés de temps'] },
+    { id: 3, label: 'Vague 3 — Prestataires & Dépenses', desc: 'Dépenses externalisées liées au projet.', color: 'bg-[#f0fdf4] border-[#15803d]/30 text-[#15803d]', dot: 'bg-[#15803d]', docs: v3.length > 0 ? v3 : ['Contrat', 'Factures', 'Budget R&D'] },
+  ]
+}
 
 export default function ClientSpace() {
   const navigate = useNavigate()
+  const { t, lang } = useI18n()
+
+  const STEPS = [t('step.copilot'), t('step.deposit'), t('step.tracking')]
+
+  // ── Voice state ───────────────────────────────────────────
+  const [voiceOn, setVoiceOn]   = useState(true)
+  const [liveText, setLiveText] = useState('')
+
+  const { isListening, isSpeaking, supported: voiceSupported, startListening, stopListening, speak, cancelSpeech } = useVoice({
+    lang,
+    onTranscript: (text) => {
+      // Reset propre : vider le live text et l'input, puis envoyer directement
+      setLiveText('')
+      setInput('')
+      // Envoyer immédiatement le texte transcrit (pas de closure sur `input`)
+      sendVoiceMessage(text)
+    },
+    onLiveText: (text) => {
+      setLiveText(text)
+      setInput(text)
+    },
+    onEmpty: () => {
+      setLiveText('')
+      setInput('')
+    },
+    onError: (code) => {
+      setLiveText('')
+      setInput('')
+      const key = `copilot.voiceErr.${code}`
+      const msg = t(key) !== key ? t(key) : t('copilot.voiceErr.default')
+      setMessages(prev => [...prev, { role: 'assistant', text: msg }])
+    },
+  })
 
   // ── Auth guard ────────────────────────────────────────────
   const [client, setClient] = useState(null)
@@ -61,6 +254,13 @@ export default function ClientSpace() {
     const fiche = getFicheContexte(c.id)
     if (fiche) setFicheConfirmee(fiche)
 
+    // Load profil onboarding pour vagues par défaut
+    const profil = getProfil(c.id)
+    if (profil?.companyType && VAGUES_DEFAULT[profil.companyType]) {
+      // Les vagues seront remplacées par celles du copilote si disponibles
+      // Ici on ne les stocke pas en state, elles sont calculées à la volée dans le render
+    }
+
     // Load docs requis (liés à ce client uniquement)
     try {
       const stored = localStorage.getItem(`cir_docs_requis_${c.id}`)
@@ -83,6 +283,7 @@ export default function ClientSpace() {
   const [ficheEnAttente, setFicheEnAttente] = useState(null)
   const [ficheConfirmee, setFicheConfirmee] = useState(null)
   const [docsRequis, setDocsRequis]         = useState(null)
+  const [vaguesOpen, setVaguesOpen]         = useState({ 1: true, 2: false, 3: false })
   const messagesEndRef = useRef()
 
   // Update greeting once client is loaded (only if history is empty)
@@ -149,8 +350,15 @@ export default function ClientSpace() {
   // ── Copilote — send to Groq ───────────────────────────────
   async function sendMessage() {
     if (!input.trim() || loading || !clientId) return
+    await _send(input.trim())
+  }
 
-    const userText = input.trim()
+  async function sendVoiceMessage(text) {
+    if (!text?.trim() || loading || !clientId) return
+    await _send(text.trim())
+  }
+
+  async function _send(userText) {
     setInput('')
 
     const newMessages = [...messages, { role: 'user', text: userText }]
@@ -195,6 +403,8 @@ export default function ClientSpace() {
         const updated = [...newMessages, { role: 'assistant', text: reply }]
         setMessages(updated)
         saveChatHistory(clientId, updated)
+        // Lecture vocale si activée
+        if (voiceOn) speak(reply)
       }
     } catch (err) {
       const errMsg = {
@@ -316,34 +526,36 @@ export default function ClientSpace() {
 
   // ── Render ────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#0d1b2a] flex flex-col">
+    <div className="min-h-screen bg-[#F6F3EE] flex flex-col">
 
       {/* Header */}
-      <header className="flex items-center gap-4 px-8 py-5 border-b border-white/10">
-        <button onClick={() => navigate('/')} className="text-white/40 hover:text-white transition-colors">
+      <header className="flex items-center gap-4 px-8 py-5 bg-white border-b border-[#E5E0D8] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <button onClick={() => navigate('/')} className="text-[#6B7280] hover:text-[#111827] transition-colors">
           <ArrowLeft size={20} />
         </button>
         <div className="flex-1">
-          <h1 className="text-white font-bold text-lg">
-            Espace Client
+          <h1 className="text-[#111827] font-bold text-lg flex items-center gap-2">
+            <span className="text-[#F25C19] font-black text-xl tracking-widest">LEYTON</span>
+            <span className="text-[#E5E0D8]">|</span>
+            <span className="text-[#111827] font-semibold">CIR Intelligence</span>
             {client && (
-              <span className="text-white/60 font-normal ml-2 text-base">
+              <span className="text-[#6B7280] font-normal ml-1 text-base">
                 — {client.prenom} {client.nom}
               </span>
             )}
           </h1>
-          <p className="text-white/40 text-sm">CIR Intelligence</p>
+          <p className="text-[#6B7280] text-sm">{t('client.area')}</p>
         </div>
 
         {/* Bell */}
         <div className="relative">
           <button
             onClick={() => setShowNotifs(v => !v)}
-            className="relative p-2.5 bg-white/5 border border-white/10 rounded-xl text-white/50 hover:text-white transition-colors"
+            className="relative p-2.5 bg-[#EDE8DC] hover:bg-[#E0D8C7] border border-[#E5E0D8] rounded-xl text-[#6B7280] hover:text-[#111827] transition-colors"
           >
             <Bell size={18} />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#b91c1c] rounded-full text-white text-[10px] font-bold flex items-center justify-center">
                 {unreadCount}
               </span>
             )}
@@ -351,35 +563,35 @@ export default function ClientSpace() {
 
           {/* Notifications panel */}
           {showNotifs && (
-            <div className="absolute right-0 top-12 w-96 bg-[#0d1b2a] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden">
-              <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between">
-                <span className="text-white font-semibold text-sm">Messages du consultant</span>
-                <button onClick={() => setShowNotifs(false)} className="text-white/30 hover:text-white">
+            <div className="absolute right-0 top-12 w-96 bg-white border border-[#E5E0D8] rounded-2xl shadow-2xl z-50 overflow-hidden">
+              <div className="px-5 py-3 border-b border-[#E5E0D8] flex items-center justify-between">
+                <span className="text-[#111827] font-semibold text-sm">{t('client.notifs')}</span>
+                <button onClick={() => setShowNotifs(false)} className="text-[#6B7280] hover:text-[#111827]">
                   <X size={16} />
                 </button>
               </div>
               {consultantMsgs.length === 0 ? (
-                <div className="px-5 py-6 text-center text-white/30 text-sm">Aucun message pour le moment</div>
+                <div className="px-5 py-6 text-center text-[#6B7280] text-sm">{t('client.noNotifs')}</div>
               ) : (
-                <div className="divide-y divide-white/5 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-[#E5E0D8] max-h-80 overflow-y-auto">
                   {consultantMsgs.map(m => (
-                    <div key={m.id} className={`px-5 py-4 ${!m.read ? 'bg-[#00b4d8]/5' : ''}`}>
+                    <div key={m.id} className={`px-5 py-4 ${!m.read ? 'bg-[#FFF7F3]' : ''}`}>
                       <div className="flex items-start gap-3">
-                        <AlertCircle size={15} className={`mt-0.5 shrink-0 ${m.type === 'doc_unreadable' ? 'text-red-400' : 'text-[#00b4d8]'}`} />
+                        <AlertCircle size={15} className={`mt-0.5 shrink-0 ${m.type === 'doc_unreadable' ? 'text-[#b91c1c]' : 'text-[#F25C19]'}`} />
                         <div className="flex-1">
-                          <p className="text-white/80 text-sm leading-relaxed">
+                          <p className="text-[#111827] text-sm leading-relaxed">
                             {m.type === 'doc_unreadable'
-                              ? '⚠️ Ce fichier n\'a pas pu être lu :'
-                              : 'Le consultant vous demande de déposer :'}
+                              ? `⚠️ ${t('client.unreadMsg')}`
+                              : t('client.requestDoc')}
                           </p>
-                          <p className="text-white font-semibold text-sm mt-0.5">{m.docType}</p>
-                          {m.note && <p className="text-white/50 text-xs mt-1 italic">{m.note}</p>}
-                          <p className="text-white/25 text-xs mt-2">{m.date}</p>
+                          <p className="text-[#111827] font-semibold text-sm mt-0.5">{m.docType}</p>
+                          {m.note && <p className="text-[#6B7280] text-xs mt-1 italic">{m.note}</p>}
+                          <p className="text-[#9CA3AF] text-xs mt-2">{m.date}</p>
                         </div>
                         {!m.read && (
                           <button
                             onClick={() => dismissNotif(m.id)}
-                            className="text-white/20 hover:text-white/60 transition-colors shrink-0"
+                            className="text-[#9CA3AF] hover:text-[#6B7280] transition-colors shrink-0"
                           >
                             <X size={13} />
                           </button>
@@ -394,47 +606,48 @@ export default function ClientSpace() {
         </div>
 
         {/* Logout */}
+        <LangSwitch />
         <button
           onClick={handleLogout}
-          className="flex items-center gap-2 px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white/60 hover:text-white rounded-xl text-sm transition-colors"
+          className="flex items-center gap-2 px-4 py-2.5 bg-[#EDE8DC] hover:bg-[#E0D8C7] text-[#111827] font-semibold rounded-xl text-sm transition-colors"
         >
           <LogOut size={15} />
-          Se déconnecter
+          {t('common.logout')}
         </button>
       </header>
 
       {/* Unread alert banner */}
       {unreadCount > 0 && (
-        <div className="mx-8 mt-4 bg-[#00b4d8]/10 border border-[#00b4d8]/30 rounded-xl px-5 py-3 flex items-center gap-3">
-          <Bell size={16} className="text-[#00b4d8] shrink-0" />
-          <p className="text-white/80 text-sm flex-1">
-            <span className="text-[#00b4d8] font-semibold">
+        <div className="mx-8 mt-4 bg-[#FFF7F3] border border-[#F25C19]/30 rounded-xl px-5 py-3 flex items-center gap-3">
+          <Bell size={16} className="text-[#F25C19] shrink-0" />
+          <p className="text-[#111827] text-sm flex-1">
+            <span className="text-[#F25C19] font-semibold">
               {consultantMsgs.filter(m => !m.read && m.type === 'doc_unreadable').length > 0
-                ? `${consultantMsgs.filter(m => !m.read && m.type === 'doc_unreadable').length} fichier(s) non lisible(s) détecté(s).`
-                : `Le consultant a ${unreadCount} demande${unreadCount > 1 ? 's' : ''} pour vous.`}
+                ? `${consultantMsgs.filter(m => !m.read && m.type === 'doc_unreadable').length} ${t('client.alertFiles')}`
+                : `${t('client.alertReqs')} ${unreadCount} ${unreadCount > 1 ? t('client.alertReqs3') : t('client.alertReqs2')}`}
             </span>{' '}
-            Cliquez sur la cloche pour voir les détails.
+            {t('client.bellHint')}
           </p>
-          <button onClick={() => setShowNotifs(true)} className="text-[#00b4d8] text-sm font-medium hover:underline shrink-0">
-            Voir →
+          <button onClick={() => setShowNotifs(true)} className="text-[#F25C19] text-sm font-medium hover:underline shrink-0">
+            {t('client.seeArrow')}
           </button>
         </div>
       )}
 
       {/* Required docs banner (step 1) */}
       {requiredDocs.length > 0 && currentStep === 1 && (
-        <div className="mx-8 mt-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-yellow-500/10 flex items-center gap-2">
-            <AlertCircle size={15} className="text-yellow-400" />
-            <span className="text-yellow-400 font-semibold text-sm">Documents demandés par le consultant</span>
+        <div className="mx-8 mt-4 bg-[#fffbeb] border border-[#b45309]/20 rounded-xl overflow-hidden">
+          <div className="px-5 py-3 border-b border-[#b45309]/10 flex items-center gap-2">
+            <AlertCircle size={15} className="text-[#b45309]" />
+            <span className="text-[#b45309] font-semibold text-sm">{t('deposit.reqTitle')}</span>
           </div>
-          <div className="divide-y divide-yellow-500/10">
+          <div className="divide-y divide-[#b45309]/10">
             {requiredDocs.map(d => (
               <div key={d.id} className="flex items-start gap-3 px-5 py-3">
-                <FileText size={14} className="text-yellow-400 mt-0.5 shrink-0" />
+                <FileText size={14} className="text-[#b45309] mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-white text-sm font-medium">{d.type}</p>
-                  {d.note && <p className="text-white/40 text-xs mt-0.5">{d.note}</p>}
+                  <p className="text-[#111827] text-sm font-medium">{d.type}</p>
+                  {d.note && <p className="text-[#6B7280] text-xs mt-0.5">{d.note}</p>}
                 </div>
               </div>
             ))}
@@ -456,18 +669,18 @@ export default function ClientSpace() {
               >
                 <div className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition-all
                   ${i === currentStep
-                    ? 'bg-[#00b4d8] text-white'
+                    ? 'bg-[#F25C19] text-white'
                     : i < currentStep
-                      ? 'bg-[#00b4d8]/30 text-[#00b4d8]'
-                      : 'bg-white/10 text-white/30'}`}>
+                      ? 'bg-[#F25C19]/20 text-[#F25C19]'
+                      : 'bg-[#EDE8DC] text-[#6B7280]'}`}>
                   {i < currentStep ? <CheckCircle size={16} /> : i + 1}
                 </div>
-                <span className={`text-sm font-medium ${i === currentStep ? 'text-white' : 'text-white/40'}`}>
+                <span className={`text-sm font-medium ${i === currentStep ? 'text-[#111827]' : 'text-[#6B7280]'}`}>
                   {step}
                 </span>
               </button>
               {i < STEPS.length - 1 && (
-                <div className={`w-16 h-px mx-1 ${i < currentStep ? 'bg-[#00b4d8]/50' : 'bg-white/10'}`} />
+                <div className={`w-16 h-px mx-1 ${i < currentStep ? 'bg-[#F25C19]/40' : 'bg-[#E5E0D8]'}`} />
               )}
             </div>
           )
@@ -479,22 +692,63 @@ export default function ClientSpace() {
 
         {/* ══ STEP 0 — Copilote ══ */}
         {currentStep === 0 && (
-          <div className="flex flex-col h-[560px]">
+          <div className="flex flex-col gap-3">
+
+            {/* ── Pill d'état ── */}
+            <div className="flex items-center justify-between">
+              <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-sm font-semibold transition-all
+                ${isListening
+                  ? 'bg-[#fdecec] text-[#b91c1c]'
+                  : loading
+                    ? 'bg-[#fffbeb] text-[#b45309]'
+                    : isSpeaking
+                      ? 'bg-[#FFF3ED] text-[#F25C19]'
+                      : 'bg-[#EDE8DC] text-[#6B7280]'}`}>
+                <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 transition-all
+                  ${isListening
+                    ? 'bg-[#b91c1c] animate-pulse'
+                    : loading
+                      ? 'bg-[#b45309] animate-pulse'
+                      : isSpeaking
+                        ? 'bg-[#F25C19] animate-pulse'
+                        : 'bg-[#9CA3AF]'}`}
+                />
+                {isListening
+                  ? t('copilot.state.listen')
+                  : loading
+                    ? t('copilot.state.busy')
+                    : isSpeaking
+                      ? t('copilot.state.speak')
+                      : t('copilot.state.ready')}
+              </div>
+
+              {/* Toggle lecture vocale */}
+              <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-[#6B7280]">
+                <span>{t('copilot.voiceOn')}</span>
+                <button
+                  type="button"
+                  onClick={() => { setVoiceOn(v => !v); if (voiceOn) cancelSpeech() }}
+                  className={`relative w-9 h-5 rounded-full transition-colors ${voiceOn ? 'bg-[#F25C19]' : 'bg-[#E5E0D8]'}`}
+                >
+                  <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all ${voiceOn ? 'left-4' : 'left-0.5'}`} />
+                </button>
+              </label>
+            </div>
 
             {/* Confirmed fiche */}
             {ficheConfirmee && (
-              <div className="mb-4 bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-3">
+              <div className="bg-[#f0fdf4] border border-[#15803d]/20 rounded-xl px-4 py-3">
                 <div className="flex items-center gap-2 mb-2">
-                  <CheckCircle size={14} className="text-green-400" />
-                  <span className="text-green-400 text-xs font-semibold uppercase tracking-wide">Fiche de contexte confirmée</span>
+                  <CheckCircle size={14} className="text-[#15803d]" />
+                  <span className="text-[#15803d] text-xs font-semibold uppercase tracking-wide">{t('copilot.ficheTitle')}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                   {Object.entries(ficheConfirmee)
                     .filter(([k]) => k !== '_confirmedAt')
                     .map(([k, v]) => (
                       <div key={k} className="flex gap-2 text-xs">
-                        <span className="text-white/40 shrink-0">{k} :</span>
-                        <span className="text-white/70">{v}</span>
+                        <span className="text-[#6B7280] shrink-0">{k} :</span>
+                        <span className="text-[#111827]">{v}</span>
                       </div>
                     ))}
                 </div>
@@ -502,13 +756,13 @@ export default function ClientSpace() {
             )}
 
             {/* Chat */}
-            <div className="flex-1 overflow-y-auto space-y-4 mb-4 pr-2">
+            <div className="bg-[#F6F3EE] border border-[#E5E0D8] rounded-xl p-3.5 h-72 overflow-y-auto flex flex-col gap-2.5">
               {messages.map((m, i) => (
                 <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap
+                  <div className={`max-w-[85%] px-3.5 py-2.5 rounded-xl text-sm leading-relaxed whitespace-pre-wrap
                     ${m.role === 'user'
-                      ? 'bg-[#00b4d8] text-white rounded-br-sm'
-                      : 'bg-white/5 border border-white/10 text-white/80 rounded-bl-sm'}`}>
+                      ? 'bg-[#F25C19] text-white self-end'
+                      : 'bg-white border border-[#E5E0D8] text-[#111827] self-start'}`}>
                     {m.text}
                   </div>
                 </div>
@@ -516,48 +770,84 @@ export default function ClientSpace() {
 
               {loading && (
                 <div className="flex justify-start">
-                  <div className="bg-white/5 border border-white/10 rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-2">
-                    <Loader2 size={14} className="text-[#00b4d8] animate-spin" />
-                    <span className="text-white/40 text-sm">Le copilote réfléchit…</span>
+                  <div className="bg-white border border-[#E5E0D8] rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+                    <Loader2 size={13} className="text-[#F25C19] animate-spin" />
+                    <span className="text-[#6B7280] text-sm">{t('copilot.thinking')}</span>
                   </div>
                 </div>
               )}
+
+              {/* Texte live pendant la reconnaissance vocale */}
+              {isListening && liveText && (
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] px-3.5 py-2.5 rounded-xl text-sm bg-[#F25C19]/20 text-[#F25C19] italic border border-[#F25C19]/30">
+                    {liveText}…
+                  </div>
+                </div>
+              )}
+
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input */}
-            <div className="flex gap-3">
-              <button className="p-3 bg-white/5 border border-white/10 rounded-xl text-white/20 cursor-not-allowed" disabled title="Vocal disponible prochainement">
-                <Mic size={18} />
-              </button>
+            {/* Composer */}
+            <div className="flex gap-2">
               <input
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendMessage()}
-                disabled={loading}
-                placeholder={loading ? 'En attente de réponse…' : 'Votre réponse…'}
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 text-sm outline-none focus:border-[#00b4d8]/50 disabled:opacity-50"
+                onKeyDown={e => e.key === 'Enter' && !loading && sendMessage()}
+                disabled={loading || isListening}
+                placeholder={isListening ? t('copilot.talkRelease') : loading ? t('copilot.phWaiting') : t('copilot.ph')}
+                className="flex-1 border border-[#E5E0D8] rounded-xl bg-white text-[#111827] placeholder-[#9CA3AF] px-4 py-2.5 text-sm outline-none focus:border-[#F25C19] focus:ring-1 focus:ring-[#F25C19] disabled:opacity-50 transition-colors"
               />
               <button
                 onClick={sendMessage}
-                disabled={loading || !input.trim()}
-                className="p-3 bg-[#00b4d8] hover:bg-[#0096c7] rounded-xl text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                disabled={loading || isListening || !input.trim()}
+                className="px-4 py-2.5 bg-[#F25C19] hover:bg-[#D84A10] rounded-xl text-white transition-colors shadow-[0_4px_12px_rgba(242,92,25,0.25)] disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                {loading ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
               </button>
             </div>
 
-            {/* Skip step */}
-            <button
-              onClick={() => {
-                if (clientId) updateClientStep(clientId, Math.max(client?.step ?? 0, 1))
-                setClient(prev => prev ? { ...prev, step: Math.max(prev.step ?? 0, 1) } : prev)
-                setCurrentStep(1)
-              }}
-              className="mt-3 w-full py-2.5 border border-white/10 text-white/30 rounded-xl text-xs hover:text-white/50 hover:border-white/20 transition-colors"
-            >
-              Passer cette étape et déposer directement →
-            </button>
+            {/* Boutons action */}
+            <div className="flex gap-2">
+              {/* Push-to-Talk */}
+              <button
+                type="button"
+                onPointerDown={() => voiceSupported && startListening()}
+                onPointerUp={() => voiceSupported && stopListening()}
+                onPointerLeave={() => voiceSupported && stopListening()}
+                onPointerCancel={() => voiceSupported && stopListening()}
+                disabled={!voiceSupported || loading}
+                title={voiceSupported ? t('copilot.talkHoldKey') : t('copilot.voiceNA')}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all border select-none
+                  ${isListening
+                    ? 'bg-[#F25C19] text-white border-[#F25C19] shadow-[0_0_0_3px_rgba(242,92,25,0.25)]'
+                    : voiceSupported
+                      ? 'bg-[#FFF3ED] text-[#F25C19] border-[#fed7aa] hover:bg-[#FFE8D6] active:bg-[#F25C19] active:text-white'
+                      : 'bg-[#EDE8DC] text-[#9CA3AF] border-[#E5E0D8] cursor-not-allowed'}`}
+              >
+                {isListening
+                  ? <><span className="w-2 h-2 rounded-full bg-white animate-pulse" />{t('copilot.talkRelease')}</>
+                  : voiceSupported
+                    ? <><Mic size={15} />{t('copilot.talkHold')}</>
+                    : <><MicOff size={15} />{t('copilot.voiceNA')}</>
+                }
+              </button>
+
+              {/* Passer l'étape */}
+              <button
+                onClick={() => {
+                  cancelSpeech()
+                  if (clientId) updateClientStep(clientId, Math.max(client?.step ?? 0, 1))
+                  setClient(prev => prev ? { ...prev, step: Math.max(prev.step ?? 0, 1) } : prev)
+                  setCurrentStep(1)
+                }}
+                className="px-4 py-2.5 border border-[#E5E0D8] text-[#6B7280] rounded-xl text-sm hover:text-[#111827] hover:border-[#F25C19]/40 transition-colors"
+              >
+                {t('copilot.skip')}
+              </button>
+            </div>
+
           </div>
         )}
 
@@ -565,28 +855,98 @@ export default function ClientSpace() {
         {currentStep === 1 && (
           <div className="space-y-6">
 
-            {/* Liste des documents à préparer générée par le copilote */}
-            {docsRequis && docsRequis.length > 0 && (
-              <div className="bg-[#00b4d8]/5 border border-[#00b4d8]/20 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3 border-b border-[#00b4d8]/15 flex items-center gap-2">
-                  <CheckCircle size={15} className="text-[#00b4d8]" />
-                  <span className="text-[#00b4d8] font-semibold text-sm">Documents à préparer pour votre dossier CIR</span>
-                </div>
-                <div className="px-5 py-4 grid grid-cols-1 gap-2">
-                  {docsRequis.map((doc, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <div className="w-5 h-5 rounded-full border border-[#00b4d8]/40 flex items-center justify-center shrink-0">
-                        <span className="text-[#00b4d8] text-[10px] font-bold">{i + 1}</span>
+          {/* Vagues documentaires */}
+            {(() => {
+              const profil = clientId ? getProfil(clientId) : null
+              const vagues = buildVaguesFromCopilote(docsRequis)
+                || (profil?.companyType && VAGUES_DEFAULT[profil.companyType])
+                || VAGUES_GENERIQUE
+
+              // Noms de fichiers déjà déposés
+              const fichiersDeposes = files.map(f => f.name.toLowerCase())
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 mb-1">
+                    <Layers size={16} className="text-[#F25C19]" />
+                    <span className="text-[#111827] font-semibold text-sm">Documents à déposer — 3 vagues</span>
+                    {docsRequis && (
+                      <span className="ml-auto text-xs bg-[#F25C19]/10 text-[#F25C19] px-2 py-0.5 rounded-full font-medium">
+                        Adapté à votre projet
+                      </span>
+                    )}
+                  </div>
+
+                  {vagues.map(vague => {
+                    const isOpen = vaguesOpen[vague.id]
+                    // Compter les docs de cette vague déjà déposés
+                    const deposesCount = vague.docs.filter(doc =>
+                      fichiersDeposes.some(f =>
+                        doc.toLowerCase().split('(')[0].trim().split(/[\s/]/)[0].length > 3 &&
+                        f.includes(doc.toLowerCase().split('(')[0].trim().split(/[\s/]/)[0])
+                      )
+                    ).length
+                    const total = vague.docs.length
+                    const complet = deposesCount >= Math.ceil(total * 0.5)
+
+                    return (
+                      <div key={vague.id} className={`border rounded-2xl overflow-hidden transition-all ${vague.color}`}>
+                        {/* Header vague */}
+                        <button
+                          onClick={() => setVaguesOpen(prev => ({ ...prev, [vague.id]: !prev[vague.id] }))}
+                          className="w-full flex items-center gap-3 px-5 py-3.5 text-left"
+                        >
+                          <span className={`w-6 h-6 rounded-full ${vague.dot} flex items-center justify-center text-white text-xs font-bold shrink-0`}>
+                            {vague.id}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-sm">{vague.label}</p>
+                            <p className="text-xs opacity-70 mt-0.5">{vague.desc}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-medium opacity-80">
+                              {deposesCount}/{total}
+                            </span>
+                            {complet && deposesCount > 0 && (
+                              <CheckCircle size={14} className="text-[#15803d]" />
+                            )}
+                            {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          </div>
+                        </button>
+
+                        {/* Barre de progression */}
+                        <div className="h-1 bg-black/5 mx-5 mb-1 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${vague.dot}`}
+                            style={{ width: `${total > 0 ? Math.round((deposesCount / total) * 100) : 0}%` }}
+                          />
+                        </div>
+
+                        {/* Liste des docs (accordéon) */}
+                        {isOpen && (
+                          <div className="px-5 pb-4 pt-2 space-y-2">
+                            {vague.docs.map((doc, i) => {
+                              const motCle = doc.toLowerCase().split('(')[0].trim().split(/[\s/]/)[0]
+                              const depose = motCle.length > 3 && fichiersDeposes.some(f => f.includes(motCle))
+                              return (
+                                <div key={i} className="flex items-center gap-2.5">
+                                  <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${depose ? 'border-[#15803d] bg-[#15803d]' : 'border-current bg-transparent opacity-50'}`}>
+                                    {depose && <CheckCircle size={10} className="text-white" />}
+                                  </div>
+                                  <span className={`text-sm ${depose ? 'line-through opacity-50' : 'opacity-80'}`}>{doc}</span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
-                      <span className="text-white/70 text-sm">{doc}</span>
-                    </div>
-                  ))}
+                    )
+                  })}
+                  <p className="text-[#9CA3AF] text-xs px-1">{t('deposit.docsHint')}</p>
                 </div>
-                <div className="px-5 py-3 border-t border-[#00b4d8]/10 bg-[#00b4d8]/5">
-                  <p className="text-white/40 text-xs">Déposez ces documents ci-dessous. Vous pouvez en déposer plusieurs à la fois.</p>
-                </div>
-              </div>
-            )}
+              )
+            })()}
+
             <div
               onDragOver={e => { e.preventDefault(); setDragging(true) }}
               onDragLeave={() => setDragging(false)}
@@ -594,15 +954,15 @@ export default function ClientSpace() {
               onClick={() => fileInputRef.current.click()}
               className={`border-2 border-dashed rounded-2xl p-16 flex flex-col items-center gap-4 cursor-pointer transition-all
                 ${dragging
-                  ? 'border-[#00b4d8] bg-[#00b4d8]/5'
-                  : 'border-white/20 hover:border-[#00b4d8]/50 hover:bg-white/5'}`}
+                  ? 'border-[#F25C19] bg-[#FFF7F3]'
+                  : 'border-[#E5E0D8] hover:border-[#F25C19]/50 hover:bg-white'}`}
             >
-              <div className="w-16 h-16 rounded-2xl bg-[#00b4d8]/10 flex items-center justify-center">
-                <Upload size={28} className="text-[#00b4d8]" />
+              <div className="w-16 h-16 rounded-2xl bg-[#F25C19]/10 flex items-center justify-center">
+                <Upload size={28} className="text-[#F25C19]" />
               </div>
               <div className="text-center">
-                <p className="text-white font-semibold text-lg">Déposez vos documents ici</p>
-                <p className="text-white/40 text-sm mt-1">PDF, Word, Excel, images · Plusieurs fichiers acceptés</p>
+                <p className="text-[#111827] font-semibold text-lg">{t('deposit.dropTitle')}</p>
+                <p className="text-[#6B7280] text-sm mt-1">{t('deposit.dropSub')}</p>
               </div>
               <input
                 ref={fileInputRef}
@@ -618,39 +978,39 @@ export default function ClientSpace() {
             </div>
 
             {files.length > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3 border-b border-white/10">
-                  <span className="text-white/60 text-sm font-medium">Fichiers déposés — {files.length} document(s)</span>
+              <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+                <div className="px-5 py-3 border-b border-[#E5E0D8]">
+                  <span className="text-[#6B7280] text-sm font-medium">{t('deposit.filesTitle')} {files.length} {t('deposit.fileCount')}</span>
                 </div>
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-[#E5E0D8]">
                   {files.map((f, i) => (
                     <div key={i} className="flex items-center gap-4 px-5 py-3">
                       {['png','jpg','jpeg','gif','webp'].includes(f.name.split('.').pop().toLowerCase())
-                        ? <Image size={16} className="text-purple-400 shrink-0" />
-                        : <FileText size={16} className="text-[#00b4d8] shrink-0" />
+                        ? <Image size={16} className="text-[#F25C19] shrink-0" />
+                        : <FileText size={16} className="text-[#F25C19] shrink-0" />
                       }
                       <div className="flex-1 min-w-0">
-                        <p className="text-white text-sm truncate">{f.name}</p>
-                        {f.type && <p className="text-white/40 text-xs mt-0.5">{f.type} · {f.fields}</p>}
+                        <p className="text-[#111827] text-sm truncate">{f.name}</p>
+                        {f.type && <p className="text-[#6B7280] text-xs mt-0.5">{f.type} · {f.fields}</p>}
                       </div>
-                      <span className="text-white/30 text-xs shrink-0">{f.size}</span>
+                      <span className="text-[#9CA3AF] text-xs shrink-0">{f.size}</span>
                       {f.score != null && (
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <div className="w-12 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full ${f.score >= 90 ? 'bg-green-400' : f.score >= 70 ? 'bg-yellow-400' : 'bg-red-400'}`}
+                          <div className="w-12 h-1.5 bg-[#E5E0D8] rounded-full overflow-hidden">
+                            <div className={`h-full rounded-full ${f.score >= 90 ? 'bg-[#15803d]' : f.score >= 70 ? 'bg-[#b45309]' : 'bg-[#b91c1c]'}`}
                               style={{ width: `${f.score}%` }} />
                           </div>
-                          <span className="text-white/40 text-xs">{f.score}%</span>
+                          <span className="text-[#6B7280] text-xs">{f.score}%</span>
                         </div>
                       )}
                       <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0
                         ${f.status === 'analysé'
-                          ? 'bg-green-500/15 text-green-400'
+                          ? 'bg-[#f0fdf4] text-[#15803d]'
                           : f.status === 'en traitement'
-                            ? 'bg-yellow-500/15 text-yellow-400'
-                            : 'bg-white/10 text-white/50'}`}>
+                            ? 'bg-[#fffbeb] text-[#b45309]'
+                            : 'bg-[#EDE8DC] text-[#6B7280]'}`}>
                         {f.status === 'en traitement'
-                          ? <span className="flex items-center gap-1"><Loader2 size={10} className="animate-spin" /> En traitement</span>
+                          ? <span className="flex items-center gap-1"><Loader2 size={10} className="animate-spin" /> {t('deposit.processing')}</span>
                           : f.status}
                       </span>
                     </div>
@@ -663,11 +1023,11 @@ export default function ClientSpace() {
               <button
                 onClick={launchAnalysis}
                 disabled={analyzing}
-                className="w-full py-4 bg-[#00b4d8] hover:bg-[#0096c7] text-white font-semibold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full py-4 bg-[#F25C19] hover:bg-[#D84A10] text-white font-semibold rounded-xl transition-colors shadow-[0_4px_12px_rgba(242,92,25,0.25)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {analyzing
-                  ? <><Loader2 size={18} className="animate-spin" /> Analyse en cours…</>
-                  : 'Lancer l\'analyse →'
+                  ? <><Loader2 size={18} className="animate-spin" /> {t('deposit.analyzing')}</>
+                  : t('deposit.launch')
                 }
               </button>
             )}
@@ -677,25 +1037,25 @@ export default function ClientSpace() {
         {/* ══ STEP 2 — Suivi ══ */}
         {currentStep === 2 && (
           <div className="space-y-4">
-            <div className="bg-green-500/10 border border-green-500/20 rounded-2xl px-6 py-5 flex items-center gap-4">
-              <CheckCircle size={24} className="text-green-400 shrink-0" />
+            <div className="bg-[#f0fdf4] border border-[#15803d]/20 rounded-2xl px-6 py-5 flex items-center gap-4">
+              <CheckCircle size={24} className="text-[#15803d] shrink-0" />
               <div>
-                <p className="text-white font-semibold">Analyse terminée</p>
-                <p className="text-white/50 text-sm">{files.length} document(s) traité(s) · Rapport disponible côté consultant</p>
+                <p className="text-[#111827] font-semibold">{t('tracking.doneTitle')}</p>
+                <p className="text-[#6B7280] text-sm">{files.length} {t('tracking.doneSub1')}</p>
               </div>
             </div>
 
             {files.length > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3 border-b border-white/10">
-                  <span className="text-white/60 text-sm font-medium">Statut des documents</span>
+              <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+                <div className="px-5 py-3 border-b border-[#E5E0D8]">
+                  <span className="text-[#6B7280] text-sm font-medium">{t('tracking.docsTitle')}</span>
                 </div>
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-[#E5E0D8]">
                   {files.map((f, i) => (
                     <div key={i} className="flex items-center gap-4 px-5 py-3">
-                      <CheckCircle size={16} className="text-green-400 shrink-0" />
-                      <span className="text-white text-sm flex-1 truncate">{f.name}</span>
-                      <span className="text-xs px-2 py-1 rounded-full bg-green-500/15 text-green-400 font-medium">analysé</span>
+                      <CheckCircle size={16} className="text-[#15803d] shrink-0" />
+                      <span className="text-[#111827] text-sm flex-1 truncate">{f.name}</span>
+                      <span className="text-xs px-2 py-1 rounded-full bg-[#f0fdf4] text-[#15803d] font-medium">{t('tracking.analysed')}</span>
                     </div>
                   ))}
                 </div>
@@ -704,28 +1064,28 @@ export default function ClientSpace() {
 
             {/* Consultant messages */}
             {consultantMsgs.length > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3 border-b border-white/10 flex items-center gap-2">
-                  <Bell size={15} className="text-[#00b4d8]" />
-                  <span className="text-white/60 text-sm font-medium">Messages du consultant</span>
+              <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+                <div className="px-5 py-3 border-b border-[#E5E0D8] flex items-center gap-2">
+                  <Bell size={15} className="text-[#F25C19]" />
+                  <span className="text-[#6B7280] text-sm font-medium">{t('tracking.msgsTitle')}</span>
                   {unreadCount > 0 && (
-                    <span className="ml-auto bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                    <span className="ml-auto bg-[#b91c1c] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                       {unreadCount} nouveau{unreadCount > 1 ? 'x' : ''}
                     </span>
                   )}
                 </div>
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-[#E5E0D8]">
                   {consultantMsgs.map(m => (
-                    <div key={m.id} className={`px-5 py-4 flex items-start gap-3 ${!m.read ? 'bg-[#00b4d8]/5' : ''}`}>
-                      <AlertCircle size={15} className="text-[#00b4d8] mt-0.5 shrink-0" />
+                    <div key={m.id} className={`px-5 py-4 flex items-start gap-3 ${!m.read ? 'bg-[#FFF7F3]' : ''}`}>
+                      <AlertCircle size={15} className="text-[#F25C19] mt-0.5 shrink-0" />
                       <div className="flex-1">
-                        <p className="text-white/70 text-sm">Le consultant vous demande de déposer :</p>
-                        <p className="text-white font-semibold text-sm mt-0.5">{m.docType}</p>
-                        {m.note && <p className="text-white/40 text-xs mt-1 italic">{m.note}</p>}
-                        <p className="text-white/25 text-xs mt-2">{m.date}</p>
+                        <p className="text-[#111827] text-sm">{t('tracking.consultant')}</p>
+                        <p className="text-[#111827] font-semibold text-sm mt-0.5">{m.docType}</p>
+                        {m.note && <p className="text-[#6B7280] text-xs mt-1 italic">{m.note}</p>}
+                        <p className="text-[#9CA3AF] text-xs mt-2">{m.date}</p>
                       </div>
                       {!m.read && (
-                        <button onClick={() => dismissNotif(m.id)} className="text-white/20 hover:text-white/60 transition-colors">
+                        <button onClick={() => dismissNotif(m.id)} className="text-[#9CA3AF] hover:text-[#6B7280] transition-colors">
                           <X size={13} />
                         </button>
                       )}
@@ -735,19 +1095,19 @@ export default function ClientSpace() {
               </div>
             )}
 
-            <div className="bg-[#00b4d8]/5 border border-[#00b4d8]/20 rounded-2xl px-6 py-4 flex items-center gap-3">
-              <Clock size={18} className="text-[#00b4d8]" />
-              <p className="text-white/60 text-sm">
-                Le consultant Leyton examine votre dossier. Vous serez notifié en cas de pièce manquante.
+            <div className="bg-white border border-[#E5E0D8] rounded-2xl px-6 py-4 flex items-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+              <Clock size={18} className="text-[#F25C19]" />
+              <p className="text-[#6B7280] text-sm">
+                {t('tracking.waiting')}
               </p>
             </div>
 
             <button
               onClick={handleLogout}
-              className="flex items-center gap-2 mx-auto px-6 py-3 bg-white/5 border border-white/10 hover:bg-white/10 text-white/50 hover:text-white rounded-xl text-sm transition-colors"
+              className="flex items-center gap-2 mx-auto px-6 py-3 bg-[#EDE8DC] hover:bg-[#E0D8C7] text-[#111827] font-semibold rounded-xl text-sm transition-colors"
             >
               <LogOut size={15} />
-              Se déconnecter
+              {t('common.logout')}
             </button>
           </div>
         )}

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { X, FileText, FolderOpen, BookOpen, Clock, Euro, Table2, User, HelpCircle } from 'lucide-react'
 
 // ── Icône par type de document ────────────────────────────────────────────────
-function DocIcon({ type, size = 13, color = '#64748b' }) {
+function DocIcon({ type, size = 13, color = '#6B7280' }) {
   const props = { size, color }
   if (type === 'Relevé de temps')   return <Clock {...props} />
   if (type === 'Rapport technique') return <BookOpen {...props} />
@@ -65,17 +65,17 @@ function NodeDoc({ node, pos, isSelected, onClick }) {
       <rect
         x={x} y={y} width={NODE_W} height={NODE_H} rx={8}
         fill="white"
-        stroke={isSelected ? '#3b82f6' : '#e2e8f0'}
+        stroke={isSelected ? '#F25C19' : '#E5E0D8'}
         strokeWidth={isSelected ? 2 : 1}
       />
       {/* Barre de statut gauche */}
       <rect x={x} y={y + 8} width={3} height={NODE_H - 16} rx={1.5}
-        fill={isOk ? '#34d399' : '#fbbf24'} />
+        fill={isOk ? '#15803d' : '#b45309'} />
 
       {/* Icône */}
       <foreignObject x={x + 10} y={y + 10} width={16} height={16}>
         <div xmlns="http://www.w3.org/1999/xhtml" style={{ display:'flex', alignItems:'center', justifyContent:'center', width:16, height:16 }}>
-          <DocIcon type={node.sublabel} size={13} color={isSelected ? '#3b82f6' : '#64748b'} />
+          <DocIcon type={node.sublabel} size={13} color={isSelected ? '#F25C19' : '#6B7280'} />
         </div>
       </foreignObject>
 
@@ -83,7 +83,7 @@ function NodeDoc({ node, pos, isSelected, onClick }) {
       <text
         x={x + 32} y={y + 22}
         fontSize={10} fontWeight="600"
-        fill={isSelected ? '#1d4ed8' : '#1e293b'}
+        fill={isSelected ? '#F25C19' : '#111827'}
         fontFamily="system-ui, sans-serif"
       >
         {node.label.length > 22 ? node.label.slice(0, 21) + '…' : node.label}
@@ -91,7 +91,7 @@ function NodeDoc({ node, pos, isSelected, onClick }) {
       {/* Sous-titre type */}
       <text
         x={x + 32} y={y + 36}
-        fontSize={9} fill="#94a3b8"
+        fontSize={9} fill="#6B7280"
         fontFamily="system-ui, sans-serif"
       >
         {node.sublabel}
@@ -110,14 +110,14 @@ function NodeCenter({ node, pos, isSelected, onClick }) {
       <rect x={x + 2} y={y + 2} width={CENTER_W} height={CENTER_H} rx={10} fill="rgba(0,0,0,0.12)" />
       <rect
         x={x} y={y} width={CENTER_W} height={CENTER_H} rx={10}
-        fill="#1e3a5f"
-        stroke={isSelected ? '#60a5fa' : '#1e3a5f'}
+        fill="#111827"
+        stroke={isSelected ? '#F25C19' : '#111827'}
         strokeWidth={isSelected ? 2.5 : 1}
       />
       {/* Icône */}
       <foreignObject x={x + 12} y={y + 12} width={18} height={18}>
         <div xmlns="http://www.w3.org/1999/xhtml" style={{ display:'flex', alignItems:'center', justifyContent:'center', width:18, height:18 }}>
-          <FolderOpen size={14} color="#93c5fd" />
+          <FolderOpen size={14} color="#fed7aa" />
         </div>
       </foreignObject>
       <text
@@ -129,7 +129,7 @@ function NodeCenter({ node, pos, isSelected, onClick }) {
       </text>
       <text
         x={x + 36} y={y + 38}
-        fontSize={9.5} fill="#93c5fd"
+        fontSize={9.5} fill="#fed7aa"
         fontFamily="system-ui, sans-serif"
       >
         {node.sublabel}
@@ -150,7 +150,7 @@ function EdgeLine({ from, to, label, lateral, positions }) {
   const lx = pFrom.x + (pTo.x - pFrom.x) * t
   const ly = pFrom.y + (pTo.y - pFrom.y) * t
 
-  const color   = lateral ? '#6366f1' : '#64748b'
+  const color   = lateral ? '#1D4ED8' : '#6B7280'
   const dashes  = lateral ? '5 3' : 'none'
   const width   = lateral ? 1.2 : 1.4
   const opacity = lateral ? 0.65 : 0.55
@@ -177,7 +177,7 @@ function EdgeLine({ from, to, label, lateral, positions }) {
             x={lx - boxW / 2} y={ly - boxH / 2}
             width={boxW} height={boxH}
             rx={4} fill="white"
-            stroke={lateral ? '#c7d2fe' : '#cbd5e1'}
+            stroke={lateral ? '#bfdbfe' : '#E5E0D8'}
             strokeWidth={0.8}
             opacity={0.97}
           />
@@ -188,7 +188,7 @@ function EdgeLine({ from, to, label, lateral, positions }) {
               y={ly - boxH / 2 + 11 + i * 13}
               textAnchor="middle"
               fontSize={7.5}
-              fill={lateral ? '#4f46e5' : '#475569'}
+              fill={lateral ? '#1D4ED8' : '#6B7280'}
               fontFamily="system-ui, sans-serif"
               fontWeight={lateral ? '500' : '500'}
             >
@@ -209,62 +209,62 @@ function DetailPanel({ node, onClose }) {
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
 
   return (
-    <div className="absolute top-4 right-4 w-72 bg-white border border-gray-200 rounded-xl shadow-xl p-4 z-20">
+    <div className="absolute top-4 right-4 w-72 bg-white border border-[#E5E0D8] rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.08)] p-4 z-20">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <DocIcon type={node.sublabel} size={14} color="#3b82f6" />
-          <span className="text-gray-800 font-semibold text-sm truncate max-w-[180px]">{node.label}</span>
+          <DocIcon type={node.sublabel} size={14} color="#F25C19" />
+          <span className="text-[#111827] font-semibold text-sm truncate max-w-[180px]">{node.label}</span>
         </div>
-        <button onClick={onClose} className="text-gray-300 hover:text-gray-600 shrink-0 ml-2">
+        <button onClick={onClose} className="text-[#E5E0D8] hover:text-[#6B7280] shrink-0 ml-2">
           <X size={14} />
         </button>
       </div>
 
       <div className="space-y-1.5 text-xs">
         <div className="flex justify-between gap-2">
-          <span className="text-gray-400 shrink-0">Type</span>
-          <span className="text-gray-700 font-medium text-right">{node.sublabel}</span>
+          <span className="text-[#6B7280] shrink-0">Type</span>
+          <span className="text-[#111827] font-medium text-right">{node.sublabel}</span>
         </div>
         <div className="flex justify-between gap-2">
-          <span className="text-gray-400 shrink-0">Rôle</span>
-          <span className="text-gray-700 font-medium text-right">{node.roleLabel || '—'}</span>
+          <span className="text-[#6B7280] shrink-0">Rôle</span>
+          <span className="text-[#111827] font-medium text-right">{node.roleLabel || '—'}</span>
         </div>
         {node.statut && (
           <div className="flex justify-between gap-2">
-            <span className="text-gray-400 shrink-0">Statut</span>
-            <span className={`font-medium ${node.statut === 'ok' ? 'text-green-500' : node.statut === 'central' ? 'text-blue-500' : 'text-yellow-500'}`}>
+            <span className="text-[#6B7280] shrink-0">Statut</span>
+            <span className={`font-medium ${node.statut === 'ok' ? 'text-[#15803d]' : node.statut === 'central' ? 'text-[#F25C19]' : 'text-[#b45309]'}`}>
               {node.statut === 'ok' ? '✓ Validé' : node.statut === 'central' ? 'Nœud central' : '⚠ À vérifier'}
             </span>
           </div>
         )}
         {node.score > 0 && (
           <div className="flex justify-between gap-2">
-            <span className="text-gray-400 shrink-0">Score</span>
-            <span className="text-gray-700 font-medium">{node.score}%</span>
+            <span className="text-[#6B7280] shrink-0">Score</span>
+            <span className="text-[#111827] font-medium">{node.score}%</span>
           </div>
         )}
         {node.fields_summary && (
-          <div className="mt-2 pt-2 border-t border-gray-100">
-            <p className="text-gray-400 mb-1">Contenu extrait</p>
-            <p className="text-gray-600 leading-relaxed">{node.fields_summary}</p>
+          <div className="mt-2 pt-2 border-t border-[#E5E0D8]">
+            <p className="text-[#6B7280] mb-1">Contenu extrait</p>
+            <p className="text-[#111827] leading-relaxed">{node.fields_summary}</p>
           </div>
         )}
         {entries.length > 0 && (
-          <div className="mt-2 pt-2 border-t border-gray-100 space-y-1">
-            <p className="text-gray-400 mb-1">Entités extraites</p>
+          <div className="mt-2 pt-2 border-t border-[#E5E0D8] space-y-1">
+            <p className="text-[#6B7280] mb-1">Entités extraites</p>
             {entries.slice(0, 8).map(([k, v]) => (
               <div key={k} className="flex gap-2">
-                <span className="text-gray-400 shrink-0 w-24 truncate">{k.replace(/_/g, ' ')}</span>
-                <span className="text-gray-700 truncate">{String(v)}</span>
+                <span className="text-[#6B7280] shrink-0 w-24 truncate">{k.replace(/_/g, ' ')}</span>
+                <span className="text-[#111827] truncate">{String(v)}</span>
               </div>
             ))}
           </div>
         )}
         {node.sources?.length > 0 && (
-          <div className="mt-2 pt-2 border-t border-gray-100">
-            <p className="text-gray-400 mb-1">Fichier source</p>
+          <div className="mt-2 pt-2 border-t border-[#E5E0D8]">
+            <p className="text-[#6B7280] mb-1">Fichier source</p>
             {node.sources.map(s => (
-              <div key={s} className="bg-blue-50 text-blue-700 px-2 py-1 rounded text-xs mt-1 truncate">{s}</div>
+              <div key={s} className="bg-[#FFF3ED] text-[#F25C19] px-2 py-1 rounded text-xs mt-1 truncate">{s}</div>
             ))}
           </div>
         )}
@@ -286,11 +286,11 @@ export default function TwinMap({ jumeau, alertes = [] }) {
 
   if (!jumeau || !jumeau.noeuds || jumeau.noeuds.length === 0) {
     return (
-      <div className="bg-white border border-white/10 rounded-2xl px-6 py-10 flex flex-col items-center gap-3 text-center">
-        <div className="w-10 h-10 rounded-full bg-[#00b4d8]/10 flex items-center justify-center">
-          <FolderOpen size={20} className="text-[#00b4d8]" />
+      <div className="bg-white border border-[#E5E0D8] rounded-2xl px-6 py-10 flex flex-col items-center gap-3 text-center">
+        <div className="w-10 h-10 rounded-full bg-[#FFF3ED] flex items-center justify-center">
+          <FolderOpen size={20} className="text-[#F25C19]" />
         </div>
-        <p className="text-gray-400 text-sm">Le jumeau documentaire sera construit automatiquement après l'analyse des documents.</p>
+        <p className="text-[#6B7280] text-sm">Le jumeau documentaire sera construit automatiquement après l'analyse des documents.</p>
       </div>
     )
   }
@@ -302,32 +302,32 @@ export default function TwinMap({ jumeau, alertes = [] }) {
   const liensLateraux   = liens.filter(l => l.lateral)
 
   return (
-    <div className="bg-[#f8fafc] border border-slate-200 rounded-2xl overflow-hidden">
+    <div className="bg-[#F6F3EE] border border-[#E5E0D8] rounded-2xl overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center gap-3">
-        <div className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2">
+      <div className="px-6 py-4 border-b border-[#E5E0D8] bg-white flex items-center gap-3">
+        <div className="w-7 h-7 rounded-lg bg-[#FFF3ED] flex items-center justify-center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F25C19" strokeWidth="2">
             <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5" />
           </svg>
         </div>
         <div>
-          <p className="text-gray-800 font-semibold text-sm">Carte des preuves reliées</p>
-          <p className="text-gray-400 text-xs">Cliquez sur un nœud pour voir son rôle, son statut et ses sources</p>
+          <p className="text-[#111827] font-semibold text-sm">Carte des preuves reliées</p>
+          <p className="text-[#6B7280] text-xs">Cliquez sur un nœud pour voir son rôle, son statut et ses sources</p>
         </div>
-        <div className="ml-auto flex items-center gap-4 text-xs text-gray-400">
+        <div className="ml-auto flex items-center gap-4 text-xs text-[#6B7280]">
           <span className="flex items-center gap-1.5">
-            <span className="w-6 h-px bg-slate-300 inline-block" />
+            <span className="w-6 h-px bg-[#E5E0D8] inline-block" />
             Lien vers le projet
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-6 h-px border-t-2 border-dashed border-indigo-400 inline-block" />
+            <span className="w-6 h-px border-t-2 border-dashed border-[#1D4ED8] inline-block" />
             Lien transversal
           </span>
         </div>
       </div>
 
       {/* SVG */}
-      <div className="relative bg-[#f8fafc]">
+      <div className="relative bg-[#F6F3EE]">
         <svg width="100%" viewBox={`-20 -20 ${W + 40} ${H + 40}`} className="overflow-visible">
 
           {/* Lignes vers le centre en premier (en dessous) */}
