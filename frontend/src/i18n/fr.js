@@ -41,6 +41,8 @@ const fr = {
   "auth.labelFirst":     "Prénom",
   "auth.labelLast":      "Nom",
   "auth.labelEmail":     "Adresse email",
+  "auth.labelPassword":  "Mot de passe",
+  "auth.phPassword":     "••••••••",
   "auth.phFirst":        "Ahmed",
   "auth.phLast":         "Benali",
   "auth.phEmail":        "ahmed@empresa.ma",

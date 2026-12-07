@@ -1,5 +1,24 @@
 // ── Store multi-clients — localStorage ───────────────────────────────────────
 
+// ── Hash SHA-256 (Web Crypto API — natif navigateur) ─────────────────────────
+
+export async function hashPassword(password) {
+  const encoder = new TextEncoder()
+  const data = encoder.encode(password + 'cir_salt_leyton_2025')
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+export function validatePasswordStrength(password) {
+  const errors = []
+  if (password.length < 8)            errors.push('8 caractères minimum')
+  if (!/[A-Z]/.test(password))        errors.push('1 majuscule minimum')
+  if (!/[0-9]/.test(password))        errors.push('1 chiffre minimum')
+  if (!/[^a-zA-Z0-9]/.test(password)) errors.push('1 caractère spécial minimum (!@#$...)')
+  return errors
+}
+
 // ── Clients ──────────────────────────────────────────────────────────────────
 
 export function getClients() {
@@ -11,28 +30,42 @@ export function saveClients(clients) {
   localStorage.setItem('cir_clients', JSON.stringify(clients))
 }
 
-export function createClient(prenom, nom, email) {
+export async function createClient(prenom, nom, email, password) {
   const clients = getClients()
   const existing = clients.find(c => c.email.toLowerCase() === email.toLowerCase())
   if (existing) return { error: 'Un compte existe déjà avec cet email. Connectez-vous.' }
 
+  const passwordHash = await hashPassword(password)
   const client = {
     id: 'client_' + Date.now(),
     prenom,
     nom,
     email: email.toLowerCase(),
+    passwordHash,
     createdAt: new Date().toLocaleString('fr-FR'),
-    step: 0, // étape courante : 0=copilote, 1=dépôt, 2=suivi
+    step: 0,
   }
   saveClients([...clients, client])
   saveDossier(client.id, getEmptyDossier())
   return { client }
 }
 
-export function loginClient(email) {
+export async function loginClient(email, password) {
   const clients = getClients()
   const client = clients.find(c => c.email.toLowerCase() === email.toLowerCase())
   if (!client) return { error: 'Aucun compte trouvé avec cet email.' }
+
+  // Compatibilité : anciens comptes sans mot de passe
+  if (!client.passwordHash) {
+    // Mettre à jour avec le mot de passe fourni
+    const passwordHash = await hashPassword(password)
+    const updated = clients.map(c => c.id === client.id ? { ...c, passwordHash } : c)
+    saveClients(updated)
+    return { client }
+  }
+
+  const passwordHash = await hashPassword(password)
+  if (passwordHash !== client.passwordHash) return { error: 'Mot de passe incorrect.' }
   return { client }
 }
 
@@ -210,4 +243,41 @@ export function saveProfil(clientId, profil) {
   const dossier = getDossier(clientId)
   dossier.profil = profil
   saveDossier(clientId, dossier)
+}
+
+// ── Authentification consultant ───────────────────────────────────────────────
+
+const CONSULTANT_AUTH_KEY = 'cir_consultant_auth'
+
+export function isConsultantPasswordSet() {
+  try {
+    const data = JSON.parse(localStorage.getItem(CONSULTANT_AUTH_KEY) || 'null')
+    return !!(data?.passwordHash)
+  } catch { return false }
+}
+
+export async function setConsultantPassword(password) {
+  const passwordHash = await hashPassword(password)
+  localStorage.setItem(CONSULTANT_AUTH_KEY, JSON.stringify({ passwordHash }))
+}
+
+export async function verifyConsultantPassword(password) {
+  try {
+    const data = JSON.parse(localStorage.getItem(CONSULTANT_AUTH_KEY) || 'null')
+    if (!data?.passwordHash) return false
+    const hash = await hashPassword(password)
+    return hash === data.passwordHash
+  } catch { return false }
+}
+
+export function isConsultantLoggedIn() {
+  return sessionStorage.getItem('cir_consultant_session') === 'true'
+}
+
+export function setConsultantLoggedIn() {
+  sessionStorage.setItem('cir_consultant_session', 'true')
+}
+
+export function logoutConsultant() {
+  sessionStorage.removeItem('cir_consultant_session')
 }

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, FileText, AlertTriangle, CheckCircle,
   ShieldCheck, Plus, Trash2, Download, ChevronDown, ChevronUp,
-  FolderPlus, Send, Bell, Users, X, Info, Mail, Loader2,
+  FolderPlus, Send, Bell, Users, X, Info, Mail, Loader2, LogOut,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import {
@@ -20,6 +20,7 @@ import {
   updateAlerteStatus,
   getCustomQuestions,
   saveCustomQuestions,
+  logoutConsultant,
 } from '../store'
 import TwinMap from '../components/TwinMap'
 import { buildReportData } from '../services/reportGenerator'
@@ -144,6 +145,13 @@ function ListView({ navigate, clients, totalClients, withFiche, totalAlerts, onO
         </div>
         <LangSwitch />
         <Users size={20} className="text-[#6B7280]" />
+        <button
+          onClick={() => { logoutConsultant(); navigate('/consultant-login') }}
+          title="Déconnexion"
+          className="flex items-center gap-2 px-3 py-2 text-[#6B7280] hover:text-[#b91c1c] border border-[#E5E0D8] rounded-xl text-sm font-medium transition-colors"
+        >
+          <LogOut size={16} /> Déconnexion
+        </button>
       </header>
 
       <main className="flex-1 px-8 py-8 max-w-6xl mx-auto w-full space-y-6">

@@ -68,7 +68,7 @@ export default function LandingPage() {
             <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
           </button>
           <button
-            onClick={() => navigate('/consultant')}
+            onClick={() => navigate('/consultant-login')}
             className="flex items-center gap-3 bg-white hover:bg-[#F6F3EE] border border-[#E5E0D8] text-[#111827] font-semibold px-8 py-4 rounded-xl transition-all shadow-[0_2px_8px_rgba(0,0,0,0.04)] group"
           >
             <FileSearch size={20} className="text-[#F25C19]" />
